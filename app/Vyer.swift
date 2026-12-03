@@ -532,7 +532,7 @@ struct ShortcutsSheet: View {
     private typealias Grupp = (titel: String, ikon: String, rader: [(String, String)])
     private var vanster: [Grupp] { [
         ("Verktyg", "cursorarrow", [
-            ("V", "Välj – mått på det du klickar"), ("M", "Mät mellan två punkter"),
+            ("V", "Välj – mått på det du klickar"), ("M", "Mät mellan två punkter · delens måtthandtag"),
             ("P", "Peka – A, B, C … till nästa chattmeddelande (Esc rensar punkterna)"), ("D", "Rita i vyn (⌥ + dra = vrid)"), ("Mellanslag (håll)", "Prata in till chattrutan – släpp när du är klar"), ("G", "Flytta del tillfälligt (⇧: rakt längs X/Y/Z)"),
             ("Esc", "Avmarkera / rensa mätning och pekpunkter")]),
         ("Rita", "pencil.tip", [

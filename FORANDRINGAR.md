@@ -6,6 +6,12 @@ och mallar ligger i `~/git/worldforge/local/skanna-v2/`. Den vanliga appen, `loc
 tillfällig mapp.
 
 ## Kort
+- **Måtthandtagen bara i Mät-läget (M):** i Välj (V) syns inga handtag längre. I Mät får den valda delen sina handtag,
+  och är inget valt får delen du senast mätte på dem.
+- **Kroppens eget namn först:** när en del har flera kroppar (t.ex. en importerad STEP) börjar infoboxens rubrik och
+  platsen i chattrutan med kroppens namn, t.ex. "B: Flytande bricka … · v5 tvåfjäder energilager" och "Tallrik 3 · kant
+  2473". Har flera kroppar samma namn läggs gruppen där de skiljer sig till ("Tallrik 3 – fjäderpaket:2"). Samma namn
+  följer med till Claude som `pa`.
 - **Dela modell (24 nov, steg 3 i `PLAN-webbvisare.md`):** Arkiv → "Dela modell …" (⌘⇧D) skapar en hemlig länk via
   motorn och kopierar den. CAD-delarna delas; skanningen och nätdelar bara om du kryssar i dem. Bladet säger när ingen
   publiceringsplats är inställd (då finns bara en lokal förhandsvisning) och listar projektets delningar med "Kopiera
@@ -123,7 +129,7 @@ tillfällig mapp.
 - **Skriv ut snittet:** när snittet är på skriver Skriv ut (⌘E) bara det som syns – de synliga delarna avskurna vid
   planet, kamerans sida bort, snittytan nedåt mot plattan. "Hela delarna" finns kvar i menyn. ⌘E gör nu alltid
   Bambu-projektet (tidigare öppnades 3MF-filerna var för sig).
-- **Måtthandtag (21 nov):** välj en del (Välj) så får dess ändringsbara mått ett handtag – blått med måttlinje där
+- **Måtthandtag (21 nov; sedan 3 dec bara i Mät-läget):** välj en del så får dess ändringsbara mått ett handtag – blått med måttlinje där
   skriptet märkt måttet (`prj.mattlinje`, finns i mallarna låda/distans/vinkelfäste), lila pil annars (där delen ändras
   mest). Dra handtaget längs måttet (0,5 mm-steg, ⇧ hela mm) – delen byggs om när du släpper – eller klicka och skriv ett
   värde. Håll musen på ett handtag, eller på ett mått i Mått-listan, så färgas allt som ändras med måttet orange, även i

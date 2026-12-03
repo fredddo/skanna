@@ -172,6 +172,43 @@ enum Scenarier {
             .gor { run.utfallda = []; run.traff = nil; run.selectedPart = nil }, .vanta(0.3),
         ]),
 
+        s("Måtthandtag bara i Mät-läget", [
+            .gor {
+                // testlådan har inga måttlinjer: ge lådans bredd en (återställs sist)
+                let j = #"{"parametrar":[{"namn":"Låda: bredd","varde":40,"enhet":"mm","grupp":"Låda"}],"mattlinjer":[{"namn":"Låda: bredd","fran":[0,-20,10],"till":[0,20,10],"del":"lada"}]}"#
+                sparadCad = run.cad
+                run.cad = try? JSONDecoder().decode(CadInfo.self, from: Data(j.utf8))
+                run.tool = .valj; run.selectedPart = "lada"
+            }, .vanta(0.5), .gor {
+                kolla(vy()?.1.beraknaHandtag().isEmpty == true, "Välj ska inte visa måtthandtag")
+            },
+            .gor { run.tool = .mat }, .vanta(0.5), .gor {
+                kolla(vy()?.1.beraknaHandtag().isEmpty == false, "Mät ska visa den valda delens måtthandtag")
+            },
+            .gor { run.selectedPart = nil; run.tool = .valj; run.cad = sparadCad }, .vanta(0.3),
+        ]),
+
+        s("Chattens plats anger kroppens eget namn först", [
+            .gor { run.utfallda = []; run.traff = nil; run.pick = nil }, .vanta(0.3), .gor {
+                guard let (_, c) = vy(), let fot = c.leaves.values.first(where: { $0.del == "fotter" && $0.multi }),
+                      let original = run.underObjekt["fotter"] else { kolla(false, "ingen fot"); return }
+                defer { run.underObjekt["fotter"] = original; run.traff = nil }
+                c.selectObject(fot, pos: fot.center)
+                let eget = original.first { $0.id == fot.id }?.namn ?? "?"
+                kolla(run.chatAnchor?.text == eget, "etiketten ska vara kroppens namn \(eget), är \(run.chatAnchor?.text ?? "nil")")
+                kolla(run.chatAnchor?.point.target == eget, "platsen till Claude ska ha kroppens namn")
+                kolla(run.info?.rubrik.hasPrefix(eget + " · ") == true, "infoboxen ska börja med kroppens namn, är \(run.info?.rubrik ?? "nil")")
+                // samma komponent i två grupper: gruppen där de skiljer sig läggs till
+                var subs = original
+                for i in subs.indices { subs[i] = UnderObjekt(id: subs[i].id, del: subs[i].del, namn: "Tallrik", ytor: subs[i].ytor,
+                                                              grupp: ["paket:\(i + 1)", "Variant B"]) }
+                run.underObjekt["fotter"] = subs
+                let i = subs.firstIndex { $0.id == fot.id } ?? 0
+                kolla(run.kroppNamn("fotter", fot.id) == "Tallrik – paket:\(i + 1)", "lika namn ska skiljas åt med gruppen, är \(run.kroppNamn("fotter", fot.id) ?? "nil")")
+                kolla(run.platsNamn("lada", nil) == run.parts.first { $0.id == "lada" }?.namn, "en del med en kropp ska heta som delen")
+            },
+        ]),
+
         s("Sprängvy håller ihop hopfällda delar", [
             .gor { run.explode = 1 }, .vanta(0.8), .gor {
                 guard let (_, c) = vy() else { return }

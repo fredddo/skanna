@@ -1,4 +1,4 @@
-// Måtthandtag i 3D-vyn: parametriska mått (del-skriptens prj.parametrar) får ett handtag på delen när den är vald (Välj).
+// Måtthandtag i 3D-vyn: parametriska mått (del-skriptens prj.parametrar) får ett handtag på delen i Mät-läget (M): den valda delen, annars delen man mäter på.
 // Dra handtaget längs måttet eller klicka för att skriva in ett värde – delen byggs om. Var handtaget sitter kommer från
 // prj.mattlinje i skriptet; saknas den används känslighetsbygget (cad/kanslighet.py): ytan som flyttas mest när måttet
 // ändras. Medan musen står på ett handtag (eller på måttet i Mått-listan) färgas allt som ändras med måttet – även i
@@ -33,8 +33,10 @@ extension ModelView.Coordinator {
     // MARK: Vilka handtag
 
     func beraknaHandtag() -> [Handtag] {
-        guard let run, run.canEdit, tool == .valj, snapped == nil, !run.snittPlaceras, let cad = run.cad else { return [] }
-        let sel = run.selectedPart, rel = run.relParam, dragNamn = handtagDrag?.h.namn
+        guard let run, run.canEdit, tool == .mat, snapped == nil, !run.snittPlaceras, let cad = run.cad else { return [] }
+        // Mät-läget: den valda delen, annars delen som senast mättes på
+        let matDel = (run.matning?.b ?? run.matning?.a)?.del
+        let sel = (run.selectedPart?.split(separator: "#").first.map(String.init)) ?? (matDel == "skanning" ? nil : matDel), rel = run.relParam, dragNamn = handtagDrag?.h.namn
         if sel == nil && rel == nil && dragNamn == nil { return [] }
         var ut: [Handtag] = []
         for p in cad.parametrar ?? [] {
@@ -256,7 +258,7 @@ extension ModelView.Coordinator {
     // MARK: Dra och klicka
 
     func beginHandtagDrag(_ p: NSPoint) -> Bool {
-        guard tool == .valj, let i = handtagVid(p), let v = view else { return false }
+        guard tool == .mat, let i = handtagVid(p), let v = view else { return false }
         let h = handtag[i]
         let w = h.till + delForskjutning(h.del)
         let s0 = v.projectPoint(sv(w)), s1 = v.projectPoint(sv(w + h.dir))

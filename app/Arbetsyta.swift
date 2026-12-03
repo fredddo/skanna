@@ -196,7 +196,8 @@ struct Workspace: View {
                   onFollowChange: { on in DispatchQueue.main.async { followPhotos = on } },
                   onPick: { p, target, part, face, typ, foto, px in
                       let pp = Runner.PickPoint(pos: [Double(p.x), Double(p.y), Double(p.z)].map { ($0 * 10).rounded() / 10 },
-                                                target: target, yta: face, ytatyp: typ, del: part, foto: foto, foto_px: px)
+                                                target: part.flatMap { run.kroppNamn($0, run.traff?.objekt) } ?? target,
+                                                yta: face, ytatyp: typ, del: part, foto: foto, foto_px: px)
                       if run.tool == .peka { run.pekaKlick(pp) } else { run.pick = pp } })
             .overlay {
                 if run.model == nil && run.parts.isEmpty {

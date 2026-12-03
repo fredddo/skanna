@@ -776,7 +776,7 @@ struct ModelView: NSViewRepresentable {
         /// Ett klick i vyn (också anropbart direkt, t.ex. från tester): placerar snitt eller kör aktivt verktyg.
         func click(at p: NSPoint) {
             guard view != nil, let run else { return }
-            if tool == .valj, handtagVid(p) != nil { return }   // handtaget sköts av mus ned/upp (Matthandtag.swift)
+            if tool == .mat, handtagVid(p) != nil { return }   // handtaget sköts av mus ned/upp (Matthandtag.swift)
             if run.mattInmatning != nil { run.mattInmatning = nil }
             let hits = visibleHits(p)
             // Snitt som placeras: klicket lägger planet och gör inget annat

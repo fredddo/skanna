@@ -163,6 +163,9 @@ Chattpanelen i appen är uppdelad i **trådar**. Flera kan vara aktiva samtidigt
            "plats": [12.3, -4.0, -9.8], "pa": "skanning | <delnamn>", "yta": 17, "ytatyp": "plan", "del": "faste",
            "foto": "bilder/klipp1_0056.jpg", "foto_px": [812, 455]}]}
 ```
+- `pa` är namnet på det användaren pekade på. Har delen flera kroppar är det kroppens eget namn ("Tallrik 3", eller
+  "Tallrik 3 – fjäderpaket:2" när namnet finns i flera grupper); `del` är alltid del-id:t och `yta`/`kant` gäller
+  `<del>-ytor.json`.
 - Nytt modellprojekt med beskrivning: första posten är ett `meddelande` med vad användaren vill bygga – rita det.
 - Klick i modellen → `fraga_id: "plats"` med `plats` (och `del`/`yta`/`ytatyp` om en CAD-yta valdes).
 - Ritning i vyn → `fraga_id: "ritning"` med `ritning: "ritningar/<id>.json"`, bilden i `bilaga` och `plats` = där strecket

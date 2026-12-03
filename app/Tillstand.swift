@@ -420,6 +420,23 @@ final class Runner: ObservableObject {
         return rad
     }
 
+    /// Kroppens eget namn när delen har flera kroppar ("Tallrik 3"). Delar flera kroppar namn (samma komponent i flera
+    /// grupper) läggs den första gruppnivån där de skiljer sig till: "Tallrik 3 – fjäderpaket:2". nil = delen är en kropp.
+    func kroppNamn(_ del: String?, _ objekt: String?) -> String? {
+        guard let del, let objekt, let subs = underObjekt[del], subs.count > 1, let s = subs.first(where: { $0.id == objekt }) else { return nil }
+        let lika = subs.filter { $0.namn == s.namn && $0.id != s.id }
+        guard !lika.isEmpty else { return s.namn }
+        for (i, g) in s.grupp.enumerated() where lika.contains(where: { $0.grupp.count <= i || $0.grupp[i] != g }) {
+            return "\(s.namn) – \(g)"
+        }
+        return s.namn
+    }
+
+    /// Namnet på det som pekas på i chatten: kroppens eget namn först, annars delens namn.
+    func platsNamn(_ del: String?, _ objekt: String?) -> String {
+        kroppNamn(del, objekt) ?? del.flatMap { d in parts.first { $0.id == d }?.namn } ?? del ?? "skanning"
+    }
+
     /// Fäll ut objektträdet ner till det valda (dubbelklick i 3D-vyn).
     func fallUtTillValt() {
         let stig = valdStig()

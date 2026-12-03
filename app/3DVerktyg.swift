@@ -74,7 +74,12 @@ extension ModelView.Coordinator {
 
     func offset(of leaf: Leaf) -> V3 { leaf.node.simdWorldPosition }
     func offset(of t: Traff) -> V3 { leaves[t.objekt ?? t.del ?? ""].map(offset(of:)) ?? .zero }
-    func displayName(_ leaf: Leaf) -> String { (partNames[leaf.del] ?? leaf.del) + (leaf.multi ? " · \(leaf.namn)" : "") }
+    /// Infoboxens rubrik: kroppens eget (unika) namn först, delens namn sist.
+    func displayName(_ leaf: Leaf) -> String {
+        let del = partNames[leaf.del] ?? leaf.del
+        guard leaf.multi else { return del }
+        return (run?.kroppNamn(leaf.del, leaf.id) ?? leaf.namn) + " · " + del
+    }
 
     func isClipped(_ w: V3) -> Bool { sectionOn && simd_dot(V3(clip.x, clip.y, clip.z), w) - clip.w > 0.01 }
 
@@ -269,7 +274,7 @@ extension ModelView.Coordinator {
     func hover(_ p: NSPoint?) {
         guard let v = view else { return }
         if dragLeaf != nil || handtagDrag != nil { return }
-        if tool == .valj {
+        if tool == .mat {
             let i = p.flatMap { handtagVid($0) }
             setHoverHandtag(i)
             if let i {
@@ -306,7 +311,7 @@ extension ModelView.Coordinator {
         if let s = snap {
             v.satTips(s.kind)
         } else if let e = edge {
-            let name = partNames[e.leaf.del] ?? e.leaf.del
+            let name = displayName(e.leaf)
             v.satTips("\(name) · \(kantNamn(e.edge.id)) · \(e.edge.typ) \(mm(e.edge.langd, 2)) mm")
         } else {
             v.satTips(hit.flatMap { faceKey($0) }.flatMap { k in split(k).map { "\(partNames[$0.0] ?? $0.0) · yta \($0.1) · \(faceInfo[k] ?? "")" } })

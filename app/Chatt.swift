@@ -176,19 +176,20 @@ extension Runner {
     var chatAnchor: (point: PickPoint, kant: Int?, text: String)? {
         func fmt(_ v: Double) -> String { String(format: "%.1f", v).replacingOccurrences(of: ".", with: ",").replacingOccurrences(of: "-", with: "−") }
         func punkt(_ p: [Double]) -> String { "punkt " + p.map(fmt).joined(separator: "; ") }
-        func namn(_ del: String?) -> String { del.flatMap { d in parts.first { $0.id == d }?.namn } ?? del ?? "skanning" }
         if let p = pick {
-            func txt(_ p: PickPoint) -> String { p.yta.map { "\(namn(p.del ?? p.target)) · yta \($0)" } ?? punkt(p.pos) }
+            // target är redan namnet (kroppens eget när delen har flera kroppar, se onPick i Arbetsyta)
+            func txt(_ p: PickPoint) -> String { p.yta.map { "\(p.target) · yta \($0)" } ?? punkt(p.pos) }
             if pekpunkter.count == 1 { return (p, nil, txt(p)) }
             return (p, nil, pekpunkter.enumerated().map { "\(Runner.pekBokstav($0.offset)) \(txt($0.element))" }.joined(separator: "  ·  "))
         }
         guard let t = traff else { return nil }
-        let pp = PickPoint(pos: [t.pos.x, t.pos.y, t.pos.z], target: t.del ?? "skanning", yta: t.yta, ytatyp: nil, del: t.del, foto: t.foto, foto_px: t.fotoPx)
+        let ettNamn = platsNamn(t.del, t.objekt)
+        let pp = PickPoint(pos: [t.pos.x, t.pos.y, t.pos.z], target: ettNamn, yta: t.yta, ytatyp: nil, del: t.del, foto: t.foto, foto_px: t.fotoPx)
         let text: String
         switch t.slag {
-        case .yta: text = "\(namn(t.del)) · yta \(t.yta.map(String.init) ?? "?")"
-        case .kant: text = "\(namn(t.del)) · kant \(t.kant.map(String.init) ?? "?")"
-        case .objekt: text = namn(t.del)
+        case .yta: text = "\(ettNamn) · yta \(t.yta.map(String.init) ?? "?")"
+        case .kant: text = "\(ettNamn) · kant \(t.kant.map(String.init) ?? "?")"
+        case .objekt: text = ettNamn
         case .punkt: text = punkt(pp.pos)
         }
         return (pp, t.kant, text)
@@ -709,7 +710,7 @@ struct ChattBubbla: View {
         return enAnchorText(a) + (f > 0 ? " + \(f) punkt\(f == 1 ? "" : "er") till" : "")
     }
     static func enAnchorText(_ a: Svar) -> String {
-        let d = a.del ?? a.pa ?? "skanning"
+        let d = a.pa ?? a.del ?? "skanning"      // pa = namnet (kroppens eget först), del = del-id
         if let k = a.kant { return "\(d) · kant \(k)" }
         if let y = a.yta { return "\(d) · yta \(y)" }
         if let p = a.plats { return "punkt " + p.map { String(format: "%.1f", $0).replacingOccurrences(of: ".", with: ",") }.joined(separator: "; ") }

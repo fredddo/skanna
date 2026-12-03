@@ -26,6 +26,8 @@ win.orderFrontRegardless()
 // MARK: Hjälp
 
 func findSCN(_ v: NSView) -> SCNView? { if let s = v as? SCNView, s.frame.width > 300 { return s }; for c in v.subviews { if let s = findSCN(c) { return s } }; return nil }
+var sparadCad: CadInfo?
+
 func vy() -> (SCNView, ModelView.Coordinator)? {
     guard let scn = findSCN(win.contentView!), let c = scn.delegate as? ModelView.Coordinator else { return nil }
     return (scn, c)
