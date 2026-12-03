@@ -6,8 +6,8 @@ och mallar ligger i `~/git/worldforge/local/skanna-v2/`. Den vanliga appen, `loc
 tillfällig mapp.
 
 ## Kort
-- **Måtthandtagen bara i Mät-läget (M):** i Välj (V) syns inga handtag längre. I Mät får den valda delen sina handtag,
-  och är inget valt får delen du senast mätte på dem.
+- **Måtthandtagen bara i Mät-läget (M):** i Välj (V) syns inga handtag längre. I Mät får bara den valda delen sina handtag;
+  är inget valt syns inga.
 - **Kroppens eget namn först:** när en del har flera kroppar (t.ex. en importerad STEP) börjar infoboxens rubrik och
   platsen i chattrutan med kroppens namn, t.ex. "B: Flytande bricka … · v5 tvåfjäder energilager" och "Tallrik 3 · kant
   2473". Har flera kroppar samma namn läggs gruppen där de skiljer sig till ("Tallrik 3 – fjäderpaket:2"). Samma namn

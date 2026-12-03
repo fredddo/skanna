@@ -185,6 +185,9 @@ enum Scenarier {
             .gor { run.tool = .mat }, .vanta(0.5), .gor {
                 kolla(vy()?.1.beraknaHandtag().isEmpty == false, "Mät ska visa den valda delens måtthandtag")
             },
+            .gor { run.selectedPart = nil }, .vanta(0.5), .gor {
+                kolla(vy()?.1.beraknaHandtag().isEmpty == true, "utan vald del ska Mät inte visa några handtag")
+            },
             .gor { run.selectedPart = nil; run.tool = .valj; run.cad = sparadCad }, .vanta(0.3),
         ]),
 

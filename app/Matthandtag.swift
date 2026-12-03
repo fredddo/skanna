@@ -34,9 +34,8 @@ extension ModelView.Coordinator {
 
     func beraknaHandtag() -> [Handtag] {
         guard let run, run.canEdit, tool == .mat, snapped == nil, !run.snittPlaceras, let cad = run.cad else { return [] }
-        // Mät-läget: den valda delen, annars delen som senast mättes på
-        let matDel = (run.matning?.b ?? run.matning?.a)?.del
-        let sel = (run.selectedPart?.split(separator: "#").first.map(String.init)) ?? (matDel == "skanning" ? nil : matDel), rel = run.relParam, dragNamn = handtagDrag?.h.namn
+        // Mät-läget: bara den valda delens handtag
+        let sel = run.selectedPart?.split(separator: "#").first.map(String.init), rel = run.relParam, dragNamn = handtagDrag?.h.namn
         if sel == nil && rel == nil && dragNamn == nil { return [] }
         var ut: [Handtag] = []
         for p in cad.parametrar ?? [] {
