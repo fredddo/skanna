@@ -6,6 +6,9 @@ och mallar ligger i `~/git/worldforge/local/skanna-v2/`. Den vanliga appen, `loc
 tillfällig mapp.
 
 ## Kort
+- **Sprängvyn drar isär staplade delar längs sin axel:** står de synliga delarna på en linje (ett fjäderben, en axel med
+  lager) flyttas de bara längs den linjen, i ordning med jämna steg – också delar som sitter i varandra. Lodräta staplar
+  går i Z. Ligger delarna utspridda (fötter i hörnen, en hel maskin) sprängs de från mitten som förut.
 - **Måtthandtagen bara i Mät-läget (M):** i Välj (V) syns inga handtag längre. I Mät får bara den valda delen sina handtag;
   är inget valt syns inga.
 - **Kroppens eget namn först:** när en del har flera kroppar (t.ex. en importerad STEP) börjar infoboxens rubrik och

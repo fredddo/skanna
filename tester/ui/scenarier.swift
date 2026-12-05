@@ -236,6 +236,26 @@ enum Scenarier {
             },
         ]),
 
+        s("Sprängvy drar isär staplade delar bara längs sin axel", [
+            .gor {
+                typealias G = [String: (V3, V3)]
+                func b(_ x: Float, _ y: Float, _ z0: Float, _ z1: Float, _ r: Float = 10) -> (V3, V3) { (V3(x - r, y - r, z0), V3(x + r, y + r, z1)) }
+                // fjäderben: lodrätt, lite sidoförskjutet, en stång genom fjädern (samma mitt)
+                let ben: G = ["fot": b(0, 0, 0, 10), "fjader": b(0.5, 0, 10, 60, 15), "stang": b(0, 0.3, 10, 60, 3), "topp": b(0, 0, 60, 70)]
+                if let s = ModelView.Coordinator.stapel(ben, storlek: 40) {
+                    kolla(s.axel == V3(0, 0, 1), "fjäderbenet ska sprängas längs Z, är \(s.axel)")
+                    kolla(s.steg["fot"]! < s.steg["fjader"]! && s.steg["fjader"]! != s.steg["stang"]! && s.steg["topp"]! > s.steg["stang"]!,
+                          "delarna ska få var sitt steg i höjdordning, är \(s.steg)")
+                } else { kolla(false, "fjäderbenet ska ses som en stapel") }
+                // liggande axel med lager: längs X
+                let axel: G = ["l1": (V3(0, -5, -5), V3(4, 5, 5)), "axel": (V3(0, -2, -2), V3(100, 2, 2)), "l2": (V3(96, -5, -5), V3(100, 5, 5))]
+                kolla(ModelView.Coordinator.stapel(axel, storlek: 50)?.axel == V3(1, 0, 0), "liggande axel ska sprängas längs X")
+                // fyra fötter i hörnen: ingen stapel
+                let fotter: G = ["a": b(-40, -40, 0, 10, 5), "b": b(40, -40, 0, 10, 5), "c": b(-40, 40, 0, 10, 5), "d": b(40, 40, 0, 10, 5)]
+                kolla(ModelView.Coordinator.stapel(fotter, storlek: 57) == nil, "utspridda delar ska sprängas från mitten")
+            },
+        ]),
+
         s("Radera del och ångra", [
             .gor {
                 run.raderaDel("fotter")

@@ -610,6 +610,45 @@ extension ModelView.Coordinator {
         return d / l * t * storlek * (0.4 + 0.5 * rel)
     }
 
+    /// Staplade delar (t.ex. ett fjäderben): ligger gruppernas mittpunkter nästan på en linje sprängs de bara längs den,
+    /// i ordning med jämna steg – också delar som sitter i varandra och har samma mitt. Linjen är den riktning mittpunkterna
+    /// sprids mest i (eller lådans längsta sida när alla har samma mitt), lagd på X/Y/Z när den ligger nära en axel.
+    /// Ger axeln och varje grupps steg från mitten (mittersta gruppen står still); nil = inte en stapel (spräng från mitten).
+    static func stapel(_ grupper: [String: (V3, V3)], storlek: Float) -> (axel: V3, steg: [String: Float])? {
+        guard grupper.count >= 2, storlek > 0 else { return nil }
+        let mitter = grupper.mapValues { ($0.0 + $0.1) / 2 }
+        let m = mitter.values.reduce(V3.zero, +) / Float(mitter.count)
+        // kovariansmatrisen för mittpunkterna; största egenvektorn med potensmetoden
+        var c = simd_float3x3(0)
+        for p in mitter.values { let d = p - m; c += simd_float3x3(columns: (d * d.x, d * d.y, d * d.z)) }
+        var axel: V3
+        if c[0][0] + c[1][1] + c[2][2] < 1e-6 * storlek * storlek {
+            var lo = V3(repeating: .infinity), hi = V3(repeating: -.infinity)
+            for (a, b) in grupper.values { lo = simd_min(lo, a); hi = simd_max(hi, b) }
+            let e = hi - lo
+            axel = e.z >= e.x && e.z >= e.y ? V3(0, 0, 1) : e.x >= e.y ? V3(1, 0, 0) : V3(0, 1, 0)
+        } else {
+            axel = simd_normalize(V3(1, 0.7, 0.4))
+            for _ in 0..<40 { let n = c * axel; guard simd_length(n) > 1e-12 else { break }; axel = simd_normalize(n) }
+            // nära en koordinataxel (inom ~10°): lägg den på axeln
+            let a = simd_abs(axel), i = a.z >= a.x && a.z >= a.y ? 2 : a.x >= a.y ? 0 : 1
+            if a[i] > 0.985 { var r = V3.zero; r[i] = 1; axel = r }
+        }
+        // en stapel: ingen mittpunkt ligger mer än 12 % av storleken vid sidan av linjen
+        for p in mitter.values {
+            let d = p - m
+            if simd_length(d - simd_dot(d, axel) * axel) > 0.12 * storlek { return nil }
+        }
+        let ordning = mitter.sorted { a, b in
+            let pa = simd_dot(a.value, axel), pb = simd_dot(b.value, axel)
+            return abs(pa - pb) > 1e-4 ? pa < pb : a.key < b.key
+        }.map(\.key)
+        let mid = Float(ordning.count - 1) / 2
+        var steg: [String: Float] = [:]
+        for (i, k) in ordning.enumerated() { steg[k] = Float(i) - mid }
+        return (axel, steg)
+    }
+
     /// Mitt och "radie" för de synliga objekten.
     func synligaMatt() -> (V3, Float) {
         var lo = V3(repeating: .infinity), hi = V3(repeating: -.infinity)
@@ -643,11 +682,16 @@ extension ModelView.Coordinator {
             let (lo, hi) = grupper[g] ?? (V3(repeating: .infinity), V3(repeating: -.infinity))
             grupper[g] = (simd_min(lo, leaf.lo), simd_max(hi, leaf.hi))
         }
+        // staplade delar: bara längs stapelns axel, steget så att hela stapeln blir ungefär dubbelt så lång
+        let st = Self.stapel(grupper, storlek: storlek)
+        let gap = storlek * min(0.8, 2 / Float(max(1, grupper.count - 1)))
         SCNTransaction.begin()
         SCNTransaction.animationDuration = duration
         for leaf in leaves.values {
             let mitt = grupper[sprangGrupp(leaf)].map { ($0.0 + $0.1) / 2 } ?? leaf.center
-            let e = explodeVector(leaf, mitt: mitt, centrum: centrum, storlek: storlek, t: t)
+            let e: V3
+            if let st, synlig(leaf), let k = st.steg[sprangGrupp(leaf)] { e = st.axel * (t * gap * k) }
+            else { e = explodeVector(leaf, mitt: mitt, centrum: centrum, storlek: storlek, t: t) }
             if leaf.multi {
                 partNodes[leaf.del]?.simdPosition = off(leaf.del) + t * spr(leaf.del)
                 leaf.node.simdPosition = e + off(leaf.id) + t * spr(leaf.id)
