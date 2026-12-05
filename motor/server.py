@@ -289,6 +289,11 @@ def dela_aterkalla(_q, b):
     return dela.aterkalla(p, None, b.get("id"))
 
 
+def dela_uppdatera(_q, b):
+    p = _projekt(b.get("projekt"))
+    return dela.uppdatera(p, None, b.get("id"))
+
+
 def delningar_get(q, _b):
     p = _projekt(q.get("projekt"))
     return {"delningar": [dict(x, lokal_lank=_lokal_lank(x)) for x in dela.delningar(p) if isinstance(x.get("nyckel"), str)]}
@@ -350,6 +355,7 @@ ROUTES = {
     ("GET", "/v1/vanta"): vanta,
     ("POST", "/v1/dela"): dela_post,
     ("POST", "/v1/dela/aterkalla"): dela_aterkalla,
+    ("POST", "/v1/dela/uppdatera"): dela_uppdatera,
     ("POST", "/v1/dela/publicera"): dela_publicera,
     ("GET", "/v1/delningar"): delningar_get,
     ("POST", "/v1/kommentarer"): kommentarer_post,

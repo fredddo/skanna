@@ -61,6 +61,7 @@ struct Delning: Identifiable, Equatable {
     let med: [String]
     let aterkallad: Bool
     let brevlada: String?       // adressen till delningens brevlåda (nil = bara svarslänk)
+    var uppdaterad: String? = nil   // senast "Uppdatera" lade projektets nuvarande läge i delningen
 
     static func tolka(_ poster: [Any]) -> [Delning] {
         poster.compactMap { p in
@@ -73,7 +74,8 @@ struct Delning: Identifiable, Equatable {
             else { atk = true }
             return Delning(id: id, tid: d["tid"] as? String, lank: d["lank"] as? String, lokalLank: d["lokal_lank"] as? String,
                            med: (d["med"] as? [Any])?.compactMap { $0 as? String } ?? [], aterkallad: atk,
-                           brevlada: (d["brevlada"] as? String).flatMap { $0.isEmpty ? nil : $0 })
+                           brevlada: (d["brevlada"] as? String).flatMap { $0.isEmpty ? nil : $0 },
+                           uppdaterad: d["uppdaterad"] as? String)
         }
         .sorted { tidEfter($0.tid, $1.tid) }
     }
@@ -152,6 +154,15 @@ extension Runner {
     func aterkallaDelning(_ id: String, klar: @escaping (Result<String?, Error>) -> Void) {
         guard let p = output else { return }
         motorBakgrund("POST", "/v1/dela/aterkalla", kropp: ["projekt": p.path, "id": id]) { r in klar(r.map { $0["varning"] as? String }) }
+    }
+
+    /// Lägger projektets nuvarande läge i en befintlig delning: samma länk och nyckel, nytt innehåll.
+    /// → (publicerad, borttagna nätdelar som inte längre finns i projektet)
+    func uppdateraDelning(_ id: String, klar: @escaping (Result<(Bool, [String]), Error>) -> Void) {
+        guard let p = output else { return }
+        motorBakgrund("POST", "/v1/dela/uppdatera", kropp: ["projekt": p.path, "id": id]) { r in
+            klar(r.map { (($0["publicerad"] as? Bool) ?? false, ($0["borttagna"] as? [Any])?.compactMap { $0 as? String } ?? []) })
+        }
     }
 
     func kopieraLank(_ lank: String, toast t: String = "Länken är kopierad") {
@@ -308,6 +319,7 @@ struct DelaVy: View {
     @State private var aterkalla: Delning?
     @State private var publicerar = false
     @State private var publiceringsText: String?
+    @State private var uppdaterar: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -444,7 +456,8 @@ struct DelaVy: View {
         let l = (d.lank?.isEmpty == false ? d.lank : nil) ?? d.lokalLank
         return HStack(alignment: .firstTextBaseline, spacing: 8) {
             VStack(alignment: .leading, spacing: 1) {
-                Text(d.tid.map(chattTid) ?? "–").font(.callout.monospacedDigit())
+                Text((d.tid.map(chattTid) ?? "–") + (d.uppdaterad.map { " · uppdaterad " + chattTid($0) } ?? ""))
+                    .font(.callout.monospacedDigit())
                 Text(medText(d) + (d.aterkallad ? " · slutat delas" : "") + (Delning.arLokal(d.lank) ? " · bara lokal" : ""))
                     .font(.caption).foregroundStyle(.secondary)
             }
@@ -452,6 +465,9 @@ struct DelaVy: View {
             if !d.aterkallad, let l {
                 Button("Kopiera länk") { run.kopieraLank(l) }.controlSize(.small)
                 Button("Öppna") { run.oppnaLank(l) }.controlSize(.small)
+                Button(uppdaterar == d.id ? "Uppdaterar …" : "Uppdatera") { uppdatera(d) }.controlSize(.small)
+                    .disabled(uppdaterar != nil || run.parts.isEmpty)
+                    .tips("Lägg ritningens nuvarande läge i den här delningen. Länken är densamma – den som har den ser det nya.")
                 Button("Sluta dela") { aterkalla = d }.controlSize(.small)
             }
         }
@@ -479,6 +495,34 @@ struct DelaVy: View {
             switch r {
             case .success(let l): delningar = l; listFel = nil
             case .failure(let e): listFel = "Delningarna kunde inte läsas: \(Runner.felText(e))"
+            }
+        }
+    }
+
+    private func uppdatera(_ d: Delning) {
+        uppdaterar = d.id
+        run.uppdateraDelning(d.id) { r in
+            switch r {
+            case .success(let (publicerad, borttagna)):
+                let extra = borttagna.isEmpty ? "" : " (\(borttagna.count == 1 ? "en nätdel" : "\(borttagna.count) nätdelar") finns inte längre och togs bort)"
+                if publicerad || Delning.arLokal(d.lank) {
+                    uppdaterar = nil
+                    run.toast = "Delningen är uppdaterad" + extra
+                    laddaLista()
+                } else {
+                    // samma länk ska visa det nya: lägg upp det direkt, som "Sluta dela" gör
+                    run.publiceraDelningar { p in
+                        uppdaterar = nil
+                        switch p {
+                        case .success: run.toast = "Delningen är uppdaterad – länken visar det nya inom någon minut" + extra
+                        case .failure(let e): run.toast = "Delningen är uppdaterad här, men inte på webbplatsen: \(Runner.felText(e))" + extra
+                        }
+                        laddaLista()
+                    }
+                }
+            case .failure(let e):
+                uppdaterar = nil
+                run.toast = "Delningen kunde inte uppdateras: \(Runner.felText(e))"
             }
         }
     }

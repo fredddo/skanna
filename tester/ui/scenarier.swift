@@ -620,6 +620,18 @@ enum Scenarier {
             let lista = (try? delaLista?.get()) ?? []
             kolla(lista.contains { $0.id == d.id && !$0.aterkallad && $0.med.isEmpty }, "delningen ska finnas i listan: \(lista.map(\.id))")
             kolla(run.harDelningar, "cad/delningar.json ska finnas")
+            kolla(lista.first { $0.id == d.id }?.uppdaterad == nil, "en ny delning är inte uppdaterad")
+            delaLista = nil
+            run.uppdateraDelning(d.id) { r in
+                if case .failure(let e) = r { kolla(false, "Uppdatera misslyckades: \(Runner.felText(e))") }
+                run.hamtaDelningar { delaLista = $0 }
+            }
+        }, .tills("uppdatera delningen", 30) { delaHoppa || delaLista != nil }, .gor {
+            guard !delaHoppa, case .success(let d)? = delaSvar else { return }
+            let lista = (try? delaLista?.get()) ?? []
+            kolla(lista.count { $0.id == d.id } == 1 && lista.first { $0.id == d.id }?.uppdaterad != nil,
+                  "Uppdatera ska behålla delningen (samma id) och märka den uppdaterad")
+            kolla(finns(TMP.appendingPathComponent("delat/d/\(d.id).skd")), "paketet ska finnas kvar under samma id")
             delaLista = nil
             run.aterkallaDelning(d.id) { _ in run.hamtaDelningar { delaLista = $0 } }
         }, .tills("sluta dela", 20) { delaHoppa || delaLista != nil }, .gor {

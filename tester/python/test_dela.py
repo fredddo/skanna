@@ -209,6 +209,33 @@ class Paket(unittest.TestCase):
         with self.assertRaises(dela.DelaFel):
             dela.aterkalla(self.p, None, "../x")
 
+    def test_uppdatera_behaller_lank_och_nyckel(self):
+        r = dela.dela(self.p, med=["skanning"], fran="Fredrik")
+        fil = Path(r["fil"])
+        fore = fil.read_bytes()
+        lagring.uppdatera_json(self.p / "cad" / "objekt.json", lambda o: o["namn"].update(lock="Nytt namn"))
+        u = dela.uppdatera(self.p, None, r["id"])
+        self.assertEqual((u["id"], u["lank"], u["borttagna"]), (r["id"], r["lank"], []))
+        self.assertNotEqual(fil.read_bytes(), fore)
+        pk = oppna(fil, r["nyckel"])                                   # samma nyckel öppnar nya innehållet
+        self.assertIn("Nytt namn", [x["namn"] for x in pk["delar"]])
+        self.assertIn("skanning", [x["id"] for x in pk["delar"]])
+        self.assertEqual(pk["fran"], "Fredrik")
+        post = dela.delningar(self.p)[0]
+        self.assertEqual((post["nyckel"], post["uppdaterad"]), (r["nyckel"], u["uppdaterad"]))
+        self.assertEqual(len(dela.delningar(self.p)), 1)
+        dela.aterkalla(self.p, None, r["id"])
+        with self.assertRaises(dela.DelaFel):
+            dela.uppdatera(self.p, None, r["id"])
+        self.assertFalse(fil.exists())                                 # en återkallad delning återuppstår inte
+        with self.assertRaises(dela.DelaFel):
+            dela.uppdatera(self.p, None, "finnsinte")
+        r = dela.dela(self.p, med=["overdel"])                         # nätdel som tagits bort sedan delningen faller bort
+        lagring.uppdatera_json(self.p / "cad" / "delar.json", lambda d: d.update(delar=[x for x in d["delar"] if x["id"] != "overdel"]))
+        u = dela.uppdatera(self.p, None, r["id"])
+        self.assertEqual(u["borttagna"], ["overdel"])
+        self.assertNotIn("overdel", [x["id"] for x in oppna(Path(u["fil"]), r["nyckel"])["delar"]])
+
     def test_publicera_lamnar_ingen_historik(self):
         """Publiceringen är en enda commit: en återkallad delning ska inte gå att hämta ur repots historik."""
         import subprocess
@@ -461,10 +488,16 @@ class MotorDela(unittest.TestCase):
         kod, h = self.anrop("POST", "/v1/kommentarer/hamta", {"projekt": str(self.p)})
         self.assertEqual((kod, h["nya"]), (200, 0))                   # ingen brevlåda inställd
 
+        kod, u = self.anrop("POST", "/v1/dela/uppdatera", {"projekt": str(self.p), "id": r["id"]})
+        self.assertEqual((kod, u["lank"]), (200, r["lank"]), u)
+        kod, (_, body) = self.anrop("GET", f"/delat/d/{r['id']}.skd", nyckel=None, ra=True)
+        self.assertEqual(json.loads(gzip.decompress(dela.dekryptera(body, dela.fran_b64u(nyckel))))["fran"], "Fredrik")
+
         kod, a = self.anrop("POST", "/v1/dela/aterkalla", {"projekt": str(self.p), "id": r["id"]})
         self.assertEqual(kod, 200, a)
         self.assertEqual(self.anrop("GET", f"/delat/d/{r['id']}.skd", nyckel=None)[0], 404)
         self.assertEqual(self.anrop("POST", "/v1/dela/aterkalla", {"projekt": str(self.p), "id": "finnsinte"})[0], 404)
+        self.assertEqual(self.anrop("POST", "/v1/dela/uppdatera", {"projekt": str(self.p), "id": r["id"]})[0], 409)
         self.assertEqual(self.anrop("POST", "/v1/dela", {"projekt": str(self.p), "med": ["finnsinte"]})[0], 400)
 
     def test_delat_skyddar_mot_utbrytning(self):

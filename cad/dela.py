@@ -471,6 +471,50 @@ def aterkalla(projekt, delat_mapp_=None, id=None) -> dict:
     return {"id": id, "aterkallad": ut["post"]["aterkallad"], "varning": varning}
 
 
+def uppdatera(projekt, delat_mapp_=None, id=None) -> dict:
+    """Uppdatera en delning med projektets nuvarande läge: samma id, nyckel, länk och brevlåda, nytt innehåll.
+    Nätdelar som valdes vid delningen och sedan tagits bort ur projektet faller bort (→ "borttagna")."""
+    p = _projekt(projekt)
+    if not isinstance(id, str) or not id or "/" in id or id.startswith("."):
+        raise DelaFel("ogiltigt id")
+    post = next((x for x in delningar(p) if x["id"] == id), None)
+    if post is None:
+        raise DelaFel(f"delningen {id} finns inte i projektet", 404)
+    if post.get("aterkallad"):
+        raise DelaFel("delningen har slutat delas och kan inte uppdateras", 409)
+    try:
+        nyckel_b = fran_b64u(post["nyckel"])
+    except Exception:
+        nyckel_b = b""
+    if len(nyckel_b) != 32:
+        raise DelaFel("delningens nyckel är trasig")
+    inst = installningar()
+    delar_fil = lagring.las_json(p / "cad" / "delar.json", {"delar": []}) or {}
+    kanda = {d["id"] for d in delar_fil.get("delar", []) if isinstance(d, dict) and isinstance(d.get("id"), str)}
+    med = [m for m in post.get("med") or [] if isinstance(m, str) and m]
+    borttagna = [m for m in med if m != "skanning" and m not in kanda]
+    med = [m for m in med if m not in borttagna]
+    paket = packa(p, med, post.get("fran"))
+    paket["brevlada"] = post.get("brevlada")
+    delat = delat_mapp(delat_mapp_)
+    fil = delat / "d" / f"{id}.skd"
+    _skriv_atomiskt(fil, kryptera(_kodat(paket), nyckel_b))
+    _kopiera_visare(delat)
+    ut = {}
+
+    def andra(d):
+        for x in d.get("delningar", []):
+            if isinstance(x, dict) and x.get("id") == id:
+                x["uppdaterad"] = lagring.ny_tid()
+                x["med"] = med
+                ut["post"] = x
+
+    lagring.uppdatera_json(p / "cad" / "delningar.json", andra, {"delningar": []})
+    publicerad = _publicera_om_installt(delat_mapp_, inst)
+    return {"id": id, "fil": str(fil), "lank": post.get("lank"), "uppdaterad": ut["post"]["uppdaterad"],
+            "borttagna": borttagna, "publicerad": publicerad}
+
+
 # ---- kommentarer ---------------------------------------------------------------------------------------------------
 def _rensa_kommentar(k):
     """Bara kända fält med rätt typ (kommentarer kommer från okända besökare)."""
@@ -633,6 +677,7 @@ def main(argv=None):
     ap.add_argument("--mapp", help="delat-mappen")
     ap.add_argument("--bas-url", help="adressen där delat-mappen publiceras")
     ap.add_argument("--aterkalla", metavar="ID")
+    ap.add_argument("--uppdatera", metavar="ID", help="lägg projektets nuvarande läge i en befintlig delning (samma länk)")
     ap.add_argument("--ta-emot", metavar="LÄNK")
     ap.add_argument("--hamta", action="store_true", help="hämta kommentarer från brevlådan")
     ap.add_argument("--publicera", action="store_true", help="git add/commit/push i delat-mappen")
@@ -645,6 +690,8 @@ def main(argv=None):
             ap.error("projekt saknas")
         if a.aterkalla:
             r = aterkalla(a.projekt, a.mapp, a.aterkalla)
+        elif a.uppdatera:
+            r = uppdatera(a.projekt, a.mapp, a.uppdatera)
         elif a.ta_emot:
             r = ta_emot(a.projekt, a.ta_emot)
         elif a.hamta:

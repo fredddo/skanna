@@ -6,6 +6,10 @@ och mallar ligger i `~/git/worldforge/local/skanna-v2/`. Den vanliga appen, `loc
 tillfällig mapp.
 
 ## Kort
+- **Uppdatera delning:** knappen Uppdatera vid en delning i Dela modell lägger ritningens nuvarande läge i samma
+  delning – samma länk och nyckel, så den som redan har länken ser det nya utan att du skickar en ny. Det läggs upp
+  direkt (som Sluta dela); listan visar när den senast uppdaterades. Nätdelar som valts vid delningen men sedan tagits
+  bort ur projektet faller bort. Från terminalen: `dela.py <projekt> --uppdatera ID`.
 - **Objektträdet är en vanlig macOS-lista:** klick väljer direkt (ingen fördröjning längre – raden väntade förut på ett
   eventuellt dubbelklick), ⇧-klick väljer allt mellan, ⌘-klick lägger till/tar bort, piltangenterna flyttar. Allt valt
   lyser upp i modellen; det senast valda styr infoboxen och chattens plats. Högerklick gäller det valda (Visa bara de
