@@ -345,7 +345,8 @@ struct TunnRullning<C: View>: View {
                 } action: { _, ny in geo = ny }
                 .onChange(of: mal) { _, m in
                     // scrollTo utan ankare rullar minsta möjliga – syns raden redan händer inget
-                    if let m { withAnimation(.easeInOut(duration: 0.2)) { proxy.scrollTo(m) } }
+                    // efter en kort stund: raden kan just ha kommit fram när trädet fälldes ut
+                    if let m { DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { withAnimation(.easeInOut(duration: 0.2)) { proxy.scrollTo(m) } } }
                 }
         }
         .frame(height: synlig)

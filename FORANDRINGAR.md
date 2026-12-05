@@ -6,6 +6,10 @@ och mallar ligger i `~/git/worldforge/local/skanna-v2/`. Den vanliga appen, `loc
 tillfällig mapp.
 
 ## Kort
+- **Klick i objektträdet väljer på riktigt:** en kropps rad (t.ex. en tallrik i ett fjäderpaket) väljer kroppen – den
+  lyser upp i modellen, raden markeras och infoboxen gäller den. Delens rad väljer hela delen; samma rad igen avmarkerar.
+  Förut gjorde en kropps rad ingenting. **Dubbelklick på ett objekt i modellen** väljer det, fäller ut trädet ner till
+  det, rullar fram raden och markerar den (dubbelklick på tom yta visar hela modellen som förut).
 - **Sprängvyn drar isär staplade delar längs sin axel:** står de synliga delarna på en linje (ett fjäderben, en axel med
   lager) flyttas de bara längs den linjen, i ordning med jämna steg – också delar som sitter i varandra. Lodräta staplar
   går i Z. Ligger delarna utspridda (fötter i hörnen, en hel maskin) sprängs de från mitten som förut.

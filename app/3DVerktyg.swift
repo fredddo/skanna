@@ -787,13 +787,23 @@ extension ModelView.Coordinator {
         root.addChildNode(axelLinje)
     }
 
-    /// Dubbelklick: i Flytta läggs objektet tillbaka; annars fälls objektträdet ut ner till det valda objektet.
-    /// false (tomma ytan, eller inget valt där) = hela modellen som förut.
+    /// Rad i objektträdet: en kropp väljs som kropp, en del med flera kroppar som hel del, skanningen som skanning.
+    func valjFranLista(_ id: String) {
+        if id == "skanning" { commit(Traff(slag: .objekt, del: id, pos: .zero), scanInfo(), part: id); return }
+        if let leaf = leaves[id] { commit(objectTraff(leaf, pos: leaf.center), objectInfo(leaf), part: leaf.del); return }
+        let kroppar = leaves.values.filter { $0.del == id }.sorted { $0.id < $1.id }
+        if let leaf = kroppar.first {
+            commit(Traff(slag: .objekt, del: id, pos: d3(leaf.center)), objectInfo(leaf, whole: kroppar.count > 1), part: id)
+        } else if run?.selectedPart != id { run?.selectedPart = id }   // del utan geometri: bara i trädet
+    }
+
+    /// Dubbelklick: i Flytta läggs objektet tillbaka; annars väljs objektet och objektträdet fälls ut ner till det
+    /// (rullas fram och markeras). false (tomma ytan, eller Mät/Peka/Rita) = hela modellen som förut.
     func dubbelklick(_ p: NSPoint) -> Bool {
         if itemReset(p) { return true }
-        // klicket före dubbelklicket har redan valt objektet (Välj/Flytta); i Mät/Peka finns inget val att fälla ut till
-        guard let run, let h = visibleHits(p).first, let id = leafID(of: h.node), let leaf = leaves[id],
-              run.traff?.objekt == id || (run.traff?.del == leaf.del && !leaf.multi) else { return false }
+        guard let run, tool == .valj || tool == .flytta, let h = visibleHits(p).first, let id = leafID(of: h.node), let leaf = leaves[id]
+        else { return false }
+        if !(run.traff?.objekt == id || (run.traff?.del == leaf.del && !leaf.multi)) { selectObject(leaf, pos: leaf.center) }
         run.fallUtTillValt()
         return true
     }
@@ -836,7 +846,16 @@ extension ModelView.Coordinator {
         ritSync()
         applyColors(specs)
         applyLayout(animated: true)
-        // markering som arbetsytan satt (objektträdet): ge den info
+        // rad i objektträdet: välj kroppen/delen som om den klickats i modellen
+        if let id = run.listVal {
+            DispatchQueue.main.async { [weak self] in
+                guard let self, let run = self.run, run.listVal == id else { return }
+                run.listVal = nil
+                self.valjFranLista(id)
+            }
+            return
+        }
+        // markering som arbetsytan satt: ge den info
         if run.traff != handledTraff {
             let t = run.traff
             handledTraff = t

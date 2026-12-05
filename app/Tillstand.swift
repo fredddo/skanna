@@ -78,6 +78,7 @@ final class Runner: ObservableObject {
     @Published var photoIndex = 0
     @Published var toast: String?
     @Published var selectedPart: String?
+    @Published var listVal: String?          // rad som klickats i objektträdet (del, kropp "del#n" eller skanning) – 3D-vyn väljer den
     @Published var partOpacity: [String: Double] = [:]   // per del (och "skanning"), sparas per projekt
     @Published var sectionOn = false { didSet { if sectionOn != oldValue { if !sectionOn { aktivSnittvy = nil }; noteChange("Snitt") } } }
     @Published var sectionLabel: String?
@@ -391,7 +392,11 @@ final class Runner: ObservableObject {
         if let o = output { UserDefaults.standard.set(partOpacity, forKey: "opacitet:" + o.path) }
     }
 
-    func selectPart(_ id: String?) { selectedPart = (id == selectedPart) ? nil : id }
+    /// Klick på en rad i objektträdet: väljer delen/kroppen (3D-vyn markerar den och ger info); samma rad igen avmarkerar.
+    func selectPart(_ id: String?) {
+        guard let id, id != valdRad() else { traff = nil; info = nil; selectedPart = nil; listVal = nil; return }
+        listVal = id
+    }
 
     /// Raderna i objektträdet från toppen ner till det valda: delen (och dess föräldradelar), komponentgrupperna, kroppen.
     /// Nycklarna är samma som i utfallda (del-id, gruppNyckel) och sist kroppens id.

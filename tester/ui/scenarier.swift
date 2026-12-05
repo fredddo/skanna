@@ -172,6 +172,38 @@ enum Scenarier {
             .gor { run.utfallda = []; run.traff = nil; run.selectedPart = nil }, .vanta(0.3),
         ]),
 
+        s("Klick i objektträdet markerar i modellen; dubbelklick i modellen fäller ut trädet", [
+            .gor { run.utfallda = ["fotter"]; run.selectedPart = nil; run.traff = nil; run.tool = .valj }, .vanta(0.3), .gor {
+                guard let fot = vy()?.1.leaves.values.filter({ $0.del == "fotter" && $0.multi }).sorted(by: { $0.id < $1.id }).last
+                else { kolla(false, "ingen fot"); return }
+                run.selectPart(fot.id)
+            }, .vanta(0.4), .gor {
+                guard let (_, c) = vy(), let fot = c.leaves.values.filter({ $0.del == "fotter" && $0.multi }).sorted(by: { $0.id < $1.id }).last else { return }
+                kolla(run.traff?.objekt == fot.id, "kroppens rad ska välja kroppen, traff är \(String(describing: run.traff?.objekt))")
+                kolla(run.valdRad() == fot.id, "kroppens rad ska vara markerad i trädet, är \(run.valdRad() ?? "nil")")
+                kolla((fot.mat.emission.contents as? NSColor) != NSColor.black, "kroppen ska lysa upp i modellen")
+                kolla(c.leaves.values.filter { $0.del == "fotter" && $0.id != fot.id }.allSatisfy { ($0.mat.emission.contents as? NSColor) == NSColor.black },
+                      "bara den valda kroppen ska lysa upp")
+                kolla(run.info?.rubrik.hasPrefix(run.kroppNamn("fotter", fot.id) ?? "?") == true, "infoboxen ska gälla kroppen")
+                run.selectPart("fotter")
+            }, .vanta(0.4), .gor {
+                kolla(run.traff?.del == "fotter" && run.traff?.objekt == nil && run.valdRad() == "fotter", "delens rad ska välja hela delen")
+                run.selectPart("fotter")
+            }, .vanta(0.4), .gor {
+                kolla(run.traff == nil && run.valdRad() == nil, "samma rad igen ska avmarkera")
+                run.utfallda = []; run.hidden = ["lada", "lock", "insats"]   // fötterna syns inte annars bakom lådan
+            }, .vanta(0.4), .gor {
+                guard let (_, c) = vy(), let fot = c.leaves.values.first(where: { $0.del == "fotter" && $0.multi }) else { return }
+                let (a, b) = fot.node.boundingBox
+                let w = fot.node.convertPosition(SCNVector3((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2), to: nil)
+                let p = proj(V3(Float(w.x), Float(w.y), Float(w.z)))
+                kolla(c.dubbelklick(NSPoint(x: p.x, y: p.y)), "dubbelklick på en kropp ska tas om hand")
+                kolla(run.traff?.objekt != nil && run.utfallda.contains("fotter"), "dubbelklick ska välja kroppen och fälla ut delen")
+                kolla(run.valdRad() == run.traff?.objekt, "kroppens rad ska vara markerad, är \(run.valdRad() ?? "nil")")
+            },
+            .gor { run.utfallda = []; run.traff = nil; run.selectedPart = nil; run.hidden = [] }, .vanta(0.3),
+        ]),
+
         s("Måtthandtag bara i Mät-läget", [
             .gor {
                 // testlådan har inga måttlinjer: ge lådans bredd en (återställs sist)
