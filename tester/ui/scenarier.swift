@@ -85,8 +85,10 @@ enum Scenarier {
 
         s("Z zoomar in på det valda", [.gor { run.selectedPart = "lock" }, .vanta(0.3), .gor { run.request("Valt") }, .vanta(0.8), .gor {
             guard let (scn, c) = vy(), let (q, _) = c.valtCentrum() else { kolla(false, "inget valt"); return }
-            let mitt = CGPoint(x: scn.bounds.midX, y: scn.bounds.midY)
-            kolla(avst(proj(q), mitt) < 3, "locket ska hamna mitt i vyn, är \(avst(proj(q), mitt)) px därifrån")
+            // kamerans riktning (inte bilden): animeringen kan vara mitt i när fönstret ritas sällan
+            guard let pov = scn.pointOfView else { kolla(false, "ingen kamera"); return }
+            let fram = -simd_normalize(simd_make_float3(pov.simdWorldTransform.columns.2)), mot = simd_normalize(q - pov.simdWorldPosition)
+            kolla(simd_dot(fram, mot) > 0.9999, "kameran ska peka mot locket, vinkel \(acos(min(1, simd_dot(fram, mot))) * 180 / .pi)°")
         }]),
 
         s("Styrplatta: två fingrar vrider, dra flyttar, mushjul zoomar", [.gor {
