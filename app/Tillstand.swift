@@ -79,6 +79,7 @@ final class Runner: ObservableObject {
     @Published var toast: String?
     @Published var selectedPart: String?
     @Published var listVal: String?          // rad som klickats i objektträdet (del, kropp "del#n" eller skanning) – 3D-vyn väljer den
+    @Published var markerade: Set<String> = []   // det som är valt i objektträdet (flerval: ⇧/⌘); allt lyser upp i modellen
     @Published var partOpacity: [String: Double] = [:]   // per del (och "skanning"), sparas per projekt
     @Published var sectionOn = false { didSet { if sectionOn != oldValue { if !sectionOn { aktivSnittvy = nil }; noteChange("Snitt") } } }
     @Published var sectionLabel: String?
@@ -392,10 +393,20 @@ final class Runner: ObservableObject {
         if let o = output { UserDefaults.standard.set(partOpacity, forKey: "opacitet:" + o.path) }
     }
 
-    /// Klick på en rad i objektträdet: väljer delen/kroppen (3D-vyn markerar den och ger info); samma rad igen avmarkerar.
+    /// Valet i objektträdet ändras (klick, ⇧/⌘-klick, piltangenter). Det senast tillagda blir det aktiva valet
+    /// (infoboxen, chattens plats, Z); allt valt lyser upp i modellen. Tomt = inget valt.
+    func markera(_ ny: Set<String>) {
+        let nya = ny.subtracting(markerade)
+        if ny != markerade { markerade = ny }
+        guard !ny.isEmpty else { traff = nil; info = nil; selectedPart = nil; listVal = nil; return }
+        if let a = nya.sorted().first { listVal = a }
+        else if let aktiv = traff.flatMap({ $0.objekt ?? $0.del }), !ny.contains(aktiv) { listVal = ny.sorted().first }
+    }
+
+    /// Välj en rad (som ett vanligt klick i objektträdet); samma ensamma rad igen avmarkerar.
     func selectPart(_ id: String?) {
-        guard let id, id != valdRad() else { traff = nil; info = nil; selectedPart = nil; listVal = nil; return }
-        listVal = id
+        guard let id, markerade != [id] else { markera([]); return }
+        markera([id])
     }
 
     /// Raderna i objektträdet från toppen ner till det valda: delen (och dess föräldradelar), komponentgrupperna, kroppen.

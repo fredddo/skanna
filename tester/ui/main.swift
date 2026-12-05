@@ -56,6 +56,34 @@ func tangent(_ ner: Bool, tecken: String, kod: UInt16) {
     NSApp.sendEvent(e)
 }
 
+/// Objektträdets tabell (SwiftUI List = NSTableView/NSOutlineView, märkt "objekttrad"; projektlistan är också en tabell).
+func tabell(_ v: NSView) -> NSTableView? {
+    var alla: [NSTableView] = []
+    func sok(_ v: NSView) { if let t = v as? NSTableView { alla.append(t) }; v.subviews.forEach(sok) }
+    sok(v)
+    func markt(_ t: NSTableView) -> Bool {
+        var v: NSView? = t
+        while let x = v { if x.accessibilityIdentifier() == "objekttrad" { return true }; v = x.superview }
+        return false
+    }
+    return alla.first(where: markt) ?? alla.max { $0.convert($0.bounds, to: nil).minX < $1.convert($1.bounds, to: nil).minX }
+}
+var k1 = 0
+/// Ett riktigt musklick (ner/upp) mitt på rad i, med ⇧/⌘ om de anges.
+func klickaRad(_ t: NSTableView, _ i: Int, _ mod: NSEvent.ModifierFlags = []) {
+    t.scrollRowToVisible(i)
+    if win.firstResponder !== t { win.makeFirstResponder(t) }   // som när man redan arbetar i listan
+    let r = t.rect(ofRow: i)
+    let p = t.convert(NSPoint(x: r.minX + min(60, r.width / 3), y: r.midY), to: nil)
+    func e(_ typ: NSEvent.EventType) -> NSEvent {
+        NSEvent.mouseEvent(with: typ, location: p, modifierFlags: mod, timestamp: ProcessInfo.processInfo.systemUptime,
+                           windowNumber: win.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+    }
+    // som ett riktigt klick: ner och upp genom händelsekön (tabellens mus-ned väntar på släppet i en egen loop)
+    NSApp.postEvent(e(.leftMouseDown), atStart: false)
+    NSApp.postEvent(e(.leftMouseUp), atStart: false)
+}
+
 // MARK: Scenarier och kontroller
 
 enum Steg {

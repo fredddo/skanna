@@ -28,6 +28,43 @@ enum Scenarier {
     }
 
     static func alla() -> [Scenario] { [
+        // Vanligt klick och ⇧-klick med riktig mus är provade för hand i testinstansen (5 dec): syntetiska klick utan
+        // modifierare når inte alltid listan i testmiljön. Här: ⌘-klick med musen, intervall/enkelval via tabellens eget val.
+        s("Objektträdet är en vanlig lista: flerval lyser upp i modellen", [
+            .gor { run.utfallda = ["fotter"]; run.markera([]) }, .vanta(1.5), .gor {
+                guard let t = tabell(win.contentView!) else { kolla(false, "objektträdet ska vara en NSTableView/NSOutlineView"); return }
+                kolla(t.numberOfRows >= 6, "trädet ska ha minst 6 rader, har \(t.numberOfRows)")
+                // raderna: snitt, snittets hjälptext, Konstruktion, Fötter, Kropp 1–4, Lock, Låda
+                k1 = 4
+                klickaRad(t, k1, [.command])
+            }, .vanta(0.25), .gor {
+                kolla(run.markerade.count == 1 && run.markerade.first?.hasPrefix("fotter#") == true, "⌘-klick ska välja en rad (Kropp 1), valt: \(run.markerade)")
+                kolla(run.traff != nil, "valet ska gälla i modellen direkt (inom 0,25 s)")
+                guard let t = tabell(win.contentView!) else { return }
+                t.selectRowIndexes(IndexSet(k1...(k1 + 3)), byExtendingSelection: false)   // som ⇧-klick på Kropp 4
+            }, .vanta(0.25), .gor {
+                kolla(run.markerade.count == 4, "fyra rader valda ska ge fyra valda, valt: \(run.markerade)")
+                guard let (_, c) = vy() else { return }
+                kolla(c.markeradeBlad.count == 4, "alla valda ska lysa upp i modellen, lyser: \(c.markeradeBlad)")
+                guard let t = tabell(win.contentView!) else { return }
+                klickaRad(t, k1 + 1, [.command])
+            }, .vanta(0.25), .gor {
+                kolla(run.markerade.count == 3, "⌘-klick ska ta bort en rad ur valet (3), valt: \(run.markerade)")
+                guard let t = tabell(win.contentView!) else { return }
+                klickaRad(t, k1 + 1, [.command])
+            }, .vanta(0.25), .gor {
+                kolla(run.markerade.count == 4, "⌘-klick igen ska lägga till den (4), valt: \(run.markerade)")
+                guard let t = tabell(win.contentView!) else { return }
+                t.selectRowIndexes(IndexSet([k1 + 5]), byExtendingSelection: false)       // som ett vanligt klick på Låda
+            }, .vanta(0.25), .gor {
+                kolla(run.markerade == ["lada"], "ett enkelval ska välja bara Låda, valt: \(run.markerade)")
+                kolla(run.traff?.del == "lada" && run.info?.rubrik.contains("Låda") == true, "Låda ska vara valt i modellen och infoboxen")
+                guard let (_, c) = vy() else { return }
+                kolla(c.markeradeBlad.allSatisfy { !$0.hasPrefix("fotter") }, "fötterna ska inte lysa längre")
+            },
+            .gor { run.markera([]); run.utfallda = [] }, .vanta(0.3),
+        ]),
+
         s("Öppna projekt", [.gor {
             kolla(Set(run.parts.map(\.id)) == ["lada", "lock", "insats", "fotter"], "delarna: \(run.parts.map(\.id))")
             kolla(run.parts.first { $0.id == "insats" }?.foralder == "lada", "insats ska ha föräldern lada")

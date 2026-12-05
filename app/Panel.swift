@@ -3,7 +3,8 @@ import AppKit
 import SwiftUI
 
 /// Objektträdet (svävande panel): skanning, referensdelar, konstruktionsdelar och deras under-objekt (kroppar).
-/// Klick på raden väljer (opacitetsreglaget gäller vald), ögat tänder/släcker, pilen fäller ut kropparna.
+/// En vanlig macOS-lista: klick väljer, ⇧-klick väljer allt mellan, ⌘-klick lägger till/tar bort, piltangenterna flyttar.
+/// Ögat tänder/släcker, pilen fäller ut. Högerklick gäller det valda; dubbelklick på en del byter namn.
 struct ObjektPanel: View {
     @ObservedObject var run: Runner
     var hide: () -> Void
@@ -12,7 +13,9 @@ struct ObjektPanel: View {
     @AppStorage("shading") private var scanStyle = 1
     @AppStorage("skanningOppen") private var scanOpen = true
     @State private var dropTarget: String?
-    @State private var listVisad: CGFloat = 0
+    @State private var innehall: CGFloat = 0
+
+    private var synlig: CGFloat { innehall > 0 ? min(CGFloat(listHojd), innehall) : CGFloat(listHojd) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -24,47 +27,19 @@ struct ObjektPanel: View {
                 addMenu
             }
             .padding(.bottom, 4)
-            TunnRullning(hojd: CGFloat(listHojd), mal: run.valdRad(), krymp: true, visad: { listVisad = $0 }) {
-                VStack(alignment: .leading, spacing: 1) {
-                    // delar med "foralder" visas under föräldern (inte på egen rad på toppnivå)
-                    let ids = Set(run.parts.map(\.id))
-                    let topp = run.parts.filter { $0.foralder.map { !ids.contains($0) } ?? true }
-                    let refs = topp.filter { $0.roll != "design" }
-                    let designs = topp.filter { $0.roll == "design" }
-                    if run.model != nil {
-                        // skanningen överst, och allt som kommer ur skanningen (referensdelar) under den
-                        HStack(spacing: 2) {
-                            if refs.isEmpty { Color.clear.frame(width: 12, height: 1) } else {
-                                Button { scanOpen.toggle() } label: {
-                                    Image(systemName: scanOpen ? "chevron.down" : "chevron.right").font(.caption2).frame(width: 12)
-                                }.buttonStyle(.plain).foregroundStyle(.secondary).tips(scanOpen ? "Fäll ihop skanningens lager" : "Visa skanningens lager")
-                            }
-                            row(id: "skanning", name: "Skanning",
-                                sub: ["Textur", "Form", "Trådnät", "Genomskinlig"][min(max(scanStyle, 0), 3)] + (refs.isEmpty ? "" : " · \(refs.count) lager"),
-                                color: .gray, icon: "camera.viewfinder", indent: 0) {
-                                Menu {
-                                    Picker("Visa skanningen som", selection: $scanStyle) {
-                                        Text("Textur (foto)").tag(0); Text("Form (grå)").tag(1); Text("Trådnät").tag(2); Text("Genomskinlig").tag(3)
-                                    }.pickerStyle(.inline)
-                                } label: { Image(systemName: "slider.horizontal.3") }
-                                .menuStyle(.borderlessButton).frame(width: 26).tips("Hur skanningen ritas")
-                            }
-                        }
-                        if scanOpen { ForEach(refs) { partTree($0, indent: 14) } }
+            ScrollViewReader { proxy in
+                lista
+                    .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height } action: { _, h in innehall = h }
+                    .onChange(of: run.valdRad()) { _, m in
+                        // efter en kort stund: raden kan just ha kommit fram när trädet fälldes ut
+                        if let m { DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { withAnimation(.easeInOut(duration: 0.2)) { proxy.scrollTo(m) } } }
                     }
-                    if !run.parts.isEmpty || run.model != nil { snittGroup }
-                    if !refs.isEmpty && run.model == nil { header("Referens"); ForEach(refs) { partTree($0) } }
-                    if !designs.isEmpty { header("Konstruktion"); ForEach(designs) { partTree($0) } }
-                    if run.parts.isEmpty && run.model == nil {
-                        Text("Inga delar än. Lägg till en från en mall (+) eller beskriv för Claude vad du vill bygga.")
-                            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).padding(.top, 4)
-                    }
-                }
             }
+            .frame(height: synlig)
             HStack(spacing: 8) {
                 Button("Visa alla") { run.hidden = [] }.disabled(run.hidden.isEmpty).tips("Tänd alla lager")
-                if run.selectedPart != nil {
-                    Button("Bara vald") { isolate(run.selectedPart!) }.tips("Släck allt utom den valda delen")
+                if !run.markerade.isEmpty {
+                    Button(run.markerade.count > 1 ? "Bara valda" : "Bara vald") { isolera(run.markerade) }.tips("Släck allt utom det valda")
                 }
                 Spacer()
             }
@@ -73,8 +48,49 @@ struct ObjektPanel: View {
         .padding(10)
         .background(RoundedRectangle(cornerRadius: 10).fill(.regularMaterial))
         .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.secondary.opacity(0.25)))
-        .overlay(alignment: .bottom) { HojdHandtag(hojd: $listHojd, visad: { Double(listVisad) }) }
+        .overlay(alignment: .bottom) { HojdHandtag(hojd: $listHojd, visad: { Double(synlig) }) }
         .shadow(color: .black.opacity(0.08), radius: 4, y: 1)
+    }
+
+    private var lista: some View {
+        // delar med "foralder" visas under föräldern (inte på egen rad på toppnivå)
+        let ids = Set(run.parts.map(\.id))
+        let topp = run.parts.filter { $0.foralder.map { !ids.contains($0) } ?? true }
+        let refs = topp.filter { $0.roll != "design" }
+        let designs = topp.filter { $0.roll == "design" }
+        return List(selection: Binding(get: { run.markerade }, set: { run.markera($0) })) {
+            if run.model != nil {
+                // skanningen överst, och allt som kommer ur skanningen (referensdelar) under den
+                if refs.isEmpty { skanningRad(refs) }
+                else { DisclosureGroup(isExpanded: $scanOpen) { ForEach(refs) { delNod($0) } } label: { skanningRad(refs) } }
+            }
+            if !run.parts.isEmpty || run.model != nil { snittGroup }
+            if !refs.isEmpty && run.model == nil { header("Referens"); ForEach(refs) { delNod($0) } }
+            if !designs.isEmpty { header("Konstruktion"); ForEach(designs) { delNod($0) } }
+            if run.parts.isEmpty && run.model == nil {
+                Text("Inga delar än. Lägg till en från en mall (+) eller beskriv för Claude vad du vill bygga.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).padding(.top, 4)
+                    .selectionDisabled()
+            }
+        }
+        .listStyle(.sidebar)
+        .scrollContentBackground(.hidden)
+        .accessibilityIdentifier("objekttrad")
+        .environment(\.defaultMinListRowHeight, 22)
+        .contextMenu(forSelectionType: String.self) { valda in meny(valda) } primaryAction: { valda in dubbelklick(valda) }
+    }
+
+    private func skanningRad(_ refs: [PartInfo]) -> some View {
+        row(id: "skanning", name: "Skanning",
+            sub: ["Textur", "Form", "Trådnät", "Genomskinlig"][min(max(scanStyle, 0), 3)] + (refs.isEmpty ? "" : " · \(refs.count) lager"),
+            color: .gray, icon: "camera.viewfinder") {
+            Menu {
+                Picker("Visa skanningen som", selection: $scanStyle) {
+                    Text("Textur (foto)").tag(0); Text("Form (grå)").tag(1); Text("Trådnät").tag(2); Text("Genomskinlig").tag(3)
+                }.pickerStyle(.inline)
+            } label: { Image(systemName: "slider.horizontal.3") }
+            .menuStyle(.borderlessButton).frame(width: 26).tips("Hur skanningen ritas")
+        }
     }
 
     // Snitt: av/på, placera med klick, spara vyn, sparade vyer (cad/snittvyer.json)
@@ -161,137 +177,85 @@ struct ObjektPanel: View {
         .menuStyle(.borderlessButton).frame(width: 26).tips("Lägg till en del från en mall · bygg om (⌘B)")
     }
 
-    private func isolate(_ id: String) {
-        var all = Set(run.parts.map(\.id) + ["skanning"])
-        for (_, subs) in run.underObjekt { all.formUnion(subs.map(\.id)) }
-        let base = id.split(separator: "#").first.map(String.init) ?? id
-        all.remove(id); all.remove(base)
-        for c in run.parts where c.foralder == base { all.remove(c.id); for s in run.underObjekt[c.id] ?? [] { all.remove(s.id) } }
-        if id == base { for s in run.underObjekt[base] ?? [] { all.remove(s.id) } }
-        run.hidden = all
+    // MARK: Trädet
+
+    private func ute(_ nyckel: String) -> Binding<Bool> {
+        Binding(get: { run.utfallda.contains(nyckel) }, set: { if $0 { run.utfallda.insert(nyckel) } else { run.utfallda.remove(nyckel) } })
     }
 
-    /// En del och dess barn (delar med "foralder" = delen), indragna under den. Ett barn har eget öga.
-    @ViewBuilder private func partTree(_ p: PartInfo, indent: CGFloat = 0) -> some View {
-        partRow(p, indent: indent)
-        if run.utfallda.contains(p.id) {
-            ForEach(run.parts.filter { $0.foralder == p.id && $0.id != p.id }) { c in
-                partRow(c, indent: indent + 14)
-            }
-        }
-    }
-
-    @ViewBuilder private func partRow(_ p: PartInfo, indent: CGFloat = 0) -> some View {
+    /// En del: underdelar (foralder) och kroppar (komponentträdet) under en utfällbar rad.
+    private func delNod(_ p: PartInfo) -> AnyView {
         let subs = run.underObjekt[p.id] ?? []
         let barn = run.parts.filter { $0.foralder == p.id && $0.id != p.id }
         let color = Color(nsColor: run.color(for: p))
-        HStack(spacing: 2) {
-            if subs.count > 1 || !barn.isEmpty {
-                Button { if run.utfallda.contains(p.id) { run.utfallda.remove(p.id) } else { run.utfallda.insert(p.id) } } label: {
-                    Image(systemName: run.utfallda.contains(p.id) ? "chevron.down" : "chevron.right").font(.caption2).frame(width: 12)
-                }.buttonStyle(.plain).foregroundStyle(.secondary)
-                .tips(run.utfallda.contains(p.id) ? "Fäll ihop – i sprängvyn hålls \(barn.isEmpty ? "kropparna" : "underdelarna") då ihop med delen"
-                                                   : "Fäll ut \(barn.isEmpty ? "kropparna" : "underdelarna") – i sprängvyn dras de då isär var för sig")
-            } else { Color.clear.frame(width: 12, height: 1) }
-            // konstruktionsdelar: plasten först (samma som i Bambu Studio: "Lock (PETG-CF)")
-            let sub = subs.count > 1 ? "\(subs.count) kroppar" : (!barn.isEmpty && !run.utfallda.contains(p.id)
-                ? "+ " + barn.map(\.namn).joined(separator: ", ") : p.beskrivning)
-            row(id: p.id, name: p.namn, sub: p.roll == "design" ? ([run.plast(p.id)] + [sub].compactMap { $0 }).joined(separator: " · ") : sub,
-                color: color, icon: nil, indent: 0, renamable: true)
-        }
-        .padding(.leading, indent)
-        .overlay(alignment: .top) { if dropTarget == p.id { Rectangle().fill(Color.accentColor).frame(height: 2) } }
-        .draggable(p.id) { Text(p.namn).padding(4).background(RoundedRectangle(cornerRadius: 5).fill(.regularMaterial)) }
-        .dropDestination(for: String.self) { items, _ in
-            guard let s = items.first, run.parts.contains(where: { $0.id == s }) else { return false }
-            withAnimation { run.movePart(s, to: p.id) }
-            return true
-        } isTargeted: { on in dropTarget = on ? p.id : (dropTarget == p.id ? nil : dropTarget) }
-        .contextMenu {
-            Button("Byt namn …") { newName = p.namn; renaming = p.id }
-            if run.egnaNamn[p.id] != nil { Button("Tillbaka till Claudes namn") { run.renamePart(p.id, "") } }
-            Divider()
-            Button("Visa bara den här") { isolate(p.id) }
-            Button("Visa alla") { run.hidden = [] }
-            if p.export != nil { Button("Öppna i Bambu Studio") { run.export(p) } }
-            if run.offsets[p.id] != nil { Button("Lägg tillbaka (flyttad)") { run.offsets[p.id] = nil } }
-            Button("Visa filer i Finder") { if let f = run.cadFolder { NSWorkspace.shared.activateFileViewerSelecting([f.appendingPathComponent(p.fil)]) } }
-            Divider()
-            Button("Radera", role: .destructive) { run.raderaDel(p.id) }
-        }
-        if run.utfallda.contains(p.id) && subs.count > 1 {
-            gruppTrad(p, subs: subs, sti: [], color: color, indent: 26 + indent)
-        }
+        guard subs.count > 1 || !barn.isEmpty else { return AnyView(delRad(p, subs: subs, barn: barn, color: color)) }
+        return AnyView(DisclosureGroup(isExpanded: ute(p.id)) {
+            ForEach(barn) { delNod($0) }
+            if subs.count > 1 { gruppNoder(p, subs: subs, sti: [], color: color) }
+        } label: { delRad(p, subs: subs, barn: barn, color: color) })
+    }
+
+    private func delRad(_ p: PartInfo, subs: [UnderObjekt], barn: [PartInfo], color: Color) -> some View {
+        let ut = run.utfallda.contains(p.id)
+        // konstruktionsdelar: plasten först (samma som i Bambu Studio: "Lock (PETG-CF)")
+        let sub = subs.count > 1 ? "\(subs.count) kroppar" : (!barn.isEmpty && !ut ? "+ " + barn.map(\.namn).joined(separator: ", ") : p.beskrivning)
+        return row(id: p.id, name: p.namn, sub: p.roll == "design" ? ([run.plast(p.id)] + [sub].compactMap { $0 }).joined(separator: " · ") : sub,
+                   color: color, icon: nil, renamable: true) { EmptyView() }
+            .overlay(alignment: .top) { if dropTarget == p.id { Rectangle().fill(Color.accentColor).frame(height: 2) } }
+            .draggable(p.id) { Text(p.namn).padding(4).background(RoundedRectangle(cornerRadius: 5).fill(.regularMaterial)) }
+            .dropDestination(for: String.self) { items, _ in
+                guard let s = items.first, run.parts.contains(where: { $0.id == s }) else { return false }
+                withAnimation { run.movePart(s, to: p.id) }
+                return true
+            } isTargeted: { on in dropTarget = on ? p.id : (dropTarget == p.id ? nil : dropTarget) }
+            .tag(p.id)
     }
 
     /// Kropparna i en del som ett träd efter komponenterna i den importerade filen (grupp = sti från yttersta).
-    /// En grupp fälls ut/ihop, har ett öga för alla sina kroppar och "Visa bara den här".
-    private func gruppTrad(_ p: PartInfo, subs: [UnderObjekt], sti: [String], color: Color, indent: CGFloat) -> AnyView {
+    private func gruppNoder(_ p: PartInfo, subs: [UnderObjekt], sti: [String], color: Color) -> AnyView {
         let d = sti.count
         let inom = subs.filter { $0.grupp.count >= d && Array($0.grupp.prefix(d)) == sti }
         var grenar: [String] = []
         for s in inom where s.grupp.count > d && !grenar.contains(s.grupp[d]) { grenar.append(s.grupp[d]) }
         let blad = inom.filter { $0.grupp.count == d }
-        let rad = run.valdRad(), stig = run.valdStig()
-        return AnyView(VStack(spacing: 0) {
+        return AnyView(Group {
             ForEach(grenar, id: \.self) { g in
                 let gs = sti + [g]
                 let nyckel = UnderObjekt.gruppNyckel(p.id, gs)
                 let kroppar = subs.filter { $0.grupp.count > d && Array($0.grupp.prefix(d + 1)) == gs }.map(\.id)
-                let ute = run.utfallda.contains(nyckel)
-                let synlig = kroppar.contains { !run.hidden.contains($0) }
-                HStack(spacing: 2) {
-                    Button { if ute { run.utfallda.remove(nyckel) } else { run.utfallda.insert(nyckel) } } label: {
-                        Image(systemName: ute ? "chevron.down" : "chevron.right").font(.caption2).frame(width: 12)
-                    }.buttonStyle(.plain).foregroundStyle(.secondary)
-                    .tips(ute ? "Fäll ihop – i sprängvyn hålls kropparna då ihop" : "Fäll ut – i sprängvyn dras kropparna då isär var för sig")
-                    Image(systemName: "shippingbox").font(.caption2).foregroundStyle(.secondary).frame(width: 12)
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(g).lineLimit(1)
-                        Text("\(kroppar.count) kroppar").font(.caption2).foregroundStyle(.secondary)
-                    }.opacity(synlig ? 1 : 0.45)
-                    Spacer(minLength: 0)
-                    Button { if synlig { run.hidden.formUnion(kroppar) } else { run.hidden.subtract(kroppar) } } label: {
-                        Image(systemName: synlig ? "eye" : "eye.slash").frame(width: 18)
-                    }.buttonStyle(.plain).foregroundStyle(synlig ? Color.primary : Color.secondary).tips(synlig ? "Släck gruppen" : "Tänd gruppen")
+                let synligt = kroppar.contains { !run.hidden.contains($0) }
+                DisclosureGroup(isExpanded: ute(nyckel)) {
+                    gruppNoder(p, subs: subs, sti: gs, color: color)
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "shippingbox").font(.caption2).foregroundStyle(.secondary).frame(width: 12)
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(g).lineLimit(1)
+                            Text("\(kroppar.count) kroppar").font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                        }.opacity(synligt ? 1 : 0.45)
+                        Spacer(minLength: 0)
+                        Button { if synligt { run.hidden.formUnion(kroppar) } else { run.hidden.subtract(kroppar) } } label: {
+                            Image(systemName: synligt ? "eye" : "eye.slash").frame(width: 18)
+                        }.buttonStyle(.plain).foregroundStyle(synligt ? Color.primary : Color.secondary).tips(synligt ? "Släck gruppen" : "Tänd gruppen")
+                    }
+                    .background(stigMarkering(nyckel))
+                    .tips("\(g)\n\(kroppar.count) kroppar")
+                    .tag(nyckel)
                 }
-                .padding(.vertical, 3).padding(.horizontal, 4).padding(.leading, indent)
-                .background(RoundedRectangle(cornerRadius: 5).fill(Color.accentColor.opacity(rad == nyckel ? 0.2 : (stig.contains(nyckel) ? 0.07 : 0))))
-                .contentShape(Rectangle())
-                .id(nyckel)
-                .onTapGesture { if ute { run.utfallda.remove(nyckel) } else { run.utfallda.insert(nyckel) } }
-                .tips("\(g)\n\(kroppar.count) kroppar\n\nKlicka för att fälla ut/ihop · ögat tänder/släcker hela gruppen")
-                .contextMenu {
-                    Button("Visa bara den här") { isolera(p.id, kroppar) }
-                    Button("Visa alla") { run.hidden = [] }
-                }
-                if ute { gruppTrad(p, subs: subs, sti: gs, color: color, indent: indent + 14) }
             }
-            ForEach(blad) { s in
-                row(id: s.id, name: s.namn, sub: nil, color: color.opacity(0.7), icon: nil, indent: indent)
-                    .contextMenu { Button("Visa bara den här") { isolate(s.id) }; Button("Visa alla") { run.hidden = [] } }
-            }
+            ForEach(blad) { s in row(id: s.id, name: s.namn, sub: nil, color: color.opacity(0.7), icon: nil) { EmptyView() } }
         })
     }
 
-    private func isolera(_ del: String, _ kroppar: [String]) {
-        var all = Set(run.parts.map(\.id) + ["skanning"])
-        for (_, subs) in run.underObjekt { all.formUnion(subs.map(\.id)) }
-        all.remove(del)
-        all.subtract(kroppar)
-        run.hidden = all
+    /// Valt objekt som ligger under en ihopfälld rad: den raden tonas (listans egen markering syns inte då).
+    private func stigMarkering(_ id: String) -> some View {
+        let visa = run.valdRad() == id && !run.markerade.contains(id)
+        return RoundedRectangle(cornerRadius: 4).fill(Color.accentColor.opacity(visa ? 0.18 : 0)).padding(-2)
     }
 
-    private func row(id: String, name: String, sub: String?, color: Color, icon: String?, indent: CGFloat, renamable: Bool = false) -> some View {
-        row(id: id, name: name, sub: sub, color: color, icon: icon, indent: indent, renamable: renamable) { EmptyView() }
-    }
-
-    private func row<Extra: View>(id: String, name: String, sub: String?, color: Color, icon: String?, indent: CGFloat, renamable: Bool = false,
+    private func row<Extra: View>(id: String, name: String, sub: String?, color: Color, icon: String?, renamable: Bool = false,
                                   @ViewBuilder extra: () -> Extra) -> some View {
         let on = !run.hidden.contains(id)
-        let rad = run.valdRad()
-        let selected = rad == id
-        let iStig = !selected && rad != nil && run.valdStig().contains(id)
         return HStack(spacing: 6) {
             if let icon { Image(systemName: icon).foregroundStyle(.secondary).frame(width: 12) }
             else { Circle().fill(color).frame(width: 11, height: 11) }
@@ -302,11 +266,8 @@ struct ObjektPanel: View {
                         .onExitCommand { renaming = nil }
                 } else {
                     Text(name).lineLimit(1)
-                        .simultaneousGesture(TapGesture(count: 2).onEnded { if renamable { newName = name; renaming = id } })
                 }
-                // hela texten när raden är vald (annars en rad), och alltid i tooltipen
-                if let sub { Text(sub).font(.caption2).foregroundStyle(.secondary).lineLimit(selected ? nil : 1)
-                    .fixedSize(horizontal: false, vertical: selected) }
+                if let sub { Text(sub).font(.caption2).foregroundStyle(.secondary).lineLimit(1) }
             }
             .opacity(on ? 1 : 0.45)
             Spacer(minLength: 0)
@@ -316,14 +277,78 @@ struct ObjektPanel: View {
             Button { run.toggle(id) } label: { Image(systemName: on ? "eye" : "eye.slash").frame(width: 18) }
                 .buttonStyle(.plain).foregroundStyle(on ? Color.primary : Color.secondary).tips(on ? "Släck" : "Tänd")
         }
-        .padding(.vertical, 3).padding(.horizontal, 4).padding(.leading, indent)
-        .background(RoundedRectangle(cornerRadius: 5).fill(Color.accentColor.opacity(selected ? 0.2 : (iStig ? 0.07 : 0))))
-        .contentShape(Rectangle())
-        .id(id)
-        .onTapGesture { run.selectPart(id) }
+        .background(stigMarkering(id))
         .tips((sub.map { "\(name)\n\($0)\n\n" } ?? "")
-              + (renamable ? "Klicka för att välja och se hela texten · dubbelklicka på namnet för att byta namn · dra för att flytta i listan · ögat tänder/släcker"
-                           : "Klicka för att välja och se hela texten · ögat tänder/släcker"))
+              + (renamable ? "⇧/⌘-klick väljer flera · dubbelklick byter namn · dra för att flytta i listan · högerklick för mer"
+                           : "⇧/⌘-klick väljer flera · högerklick för mer"))
+        .tag(id)     // ytterst: listans val hittar raden bara på den yttersta vyn
+    }
+
+    // MARK: Högerklick och dubbelklick (gäller det valda)
+
+    @ViewBuilder private func meny(_ valda: Set<String>) -> some View {
+        let delar = run.parts.filter { valda.contains($0.id) }
+        if valda.count == 1, let p = delar.first {
+            Button("Byt namn …") { newName = p.namn; renaming = p.id }
+            if run.egnaNamn[p.id] != nil { Button("Tillbaka till Claudes namn") { run.renamePart(p.id, "") } }
+            Divider()
+        }
+        if !valda.isEmpty {
+            Button(valda.count > 1 ? "Visa bara de här (\(valda.count))" : "Visa bara den här") { isolera(valda) }
+            Button(valda.count > 1 ? "Släck de här" : "Släck") { run.hidden.formUnion(dolda(valda)) }
+            Button(valda.count > 1 ? "Tänd de här" : "Tänd") { run.hidden.subtract(dolda(valda)) }
+        }
+        Button("Visa alla") { run.hidden = [] }
+        if valda.count == 1, let p = delar.first {
+            if p.export != nil { Button("Öppna i Bambu Studio") { run.export(p) } }
+            if run.offsets[p.id] != nil { Button("Lägg tillbaka (flyttad)") { run.offsets[p.id] = nil } }
+            Button("Visa filer i Finder") { if let f = run.cadFolder { NSWorkspace.shared.activateFileViewerSelecting([f.appendingPathComponent(p.fil)]) } }
+        }
+        if !delar.isEmpty && delar.count == valda.count {
+            Divider()
+            Button(delar.count > 1 ? "Radera \(delar.count) delar" : "Radera", role: .destructive) { for p in delar { run.raderaDel(p.id) } }
+        }
+    }
+
+    /// Dubbelklick (eller ↩︎) i listan: en del byter namn, annat zoomas in.
+    private func dubbelklick(_ valda: Set<String>) {
+        guard valda.count == 1, let id = valda.first else { return }
+        if let p = run.parts.first(where: { $0.id == id }) { newName = p.namn; renaming = p.id }
+        else { run.request("Valt") }
+    }
+
+    /// Ögon-nycklarna för det valda: delar, kroppar och gruppernas kroppar.
+    private func dolda(_ valda: Set<String>) -> Set<String> {
+        var ut = Set<String>()
+        for id in valda {
+            if let (del, sti) = gruppSti(id) { ut.formUnion((run.underObjekt[del] ?? []).filter { Array($0.grupp.prefix(sti.count)) == sti }.map(\.id)) }
+            else { ut.insert(id) }
+        }
+        return ut
+    }
+
+    /// Släck allt utom det valda (delar med sina underdelar och kroppar, enstaka kroppar, grupper).
+    private func isolera(_ valda: Set<String>) {
+        var all = Set(run.parts.map(\.id) + ["skanning"])
+        for (_, subs) in run.underObjekt { all.formUnion(subs.map(\.id)) }
+        var behall = Set<String>()
+        for id in valda {
+            if let (del, sti) = gruppSti(id) {
+                behall.insert(del)
+                behall.formUnion((run.underObjekt[del] ?? []).filter { Array($0.grupp.prefix(sti.count)) == sti }.map(\.id))
+                continue
+            }
+            let base = id.split(separator: "#").first.map(String.init) ?? id
+            behall.formUnion([id, base])
+            for c in run.parts where c.foralder == base { behall.insert(c.id); for s in run.underObjekt[c.id] ?? [] { behall.insert(s.id) } }
+            if id == base { for s in run.underObjekt[base] ?? [] { behall.insert(s.id) } }
+        }
+        run.hidden = all.subtracting(behall)
+    }
+
+    private func gruppSti(_ id: String) -> (String, [String])? {
+        let d = id.split(separator: "\u{1F}", omittingEmptySubsequences: false).map(String.init)
+        return d.count > 1 ? (d[0], Array(d.dropFirst())) : nil
     }
 }
 

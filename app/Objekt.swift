@@ -61,6 +61,7 @@ extension Runner {
         }
         borttagna.formUnion([id] + barn)
         if selectedPart.map({ $0 == id || barn.contains($0) }) == true { selectedPart = nil }
+        markerade = markerade.filter { m in m != id && !barn.contains(m) && !m.hasPrefix(id + "#") && !m.hasPrefix(id + "\u{1F}") }
         saveObjektVisning()
         parts = applyObjekt(parts)
         settleUndo()

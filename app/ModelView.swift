@@ -474,7 +474,7 @@ struct ModelView: NSViewRepresentable {
                 let m = leaf.mat
                 m.transparency = CGFloat(partOpacity[(snapped != nil ? "foto/" : "3d/") + leaf.del] ?? (snapped != nil ? opacity : 1))
                 m.colorBufferWriteMask = faces ? .all : []
-                let sel = selectedLeaf != nil ? leaf.id == selectedLeaf : leaf.del == selectedPart
+                let sel = (selectedLeaf != nil ? leaf.id == selectedLeaf : leaf.del == selectedPart) || markeradeBlad.contains(leaf.id)
                 m.emission.contents = sel ? NSColor(white: 0.22, alpha: 1) : NSColor.black
             }
             scan.opacity = CGFloat(partOpacity["3d/skanning"] ?? 1)
@@ -599,6 +599,7 @@ struct ModelView: NSViewRepresentable {
         var knownSelectedPart: String?
         var handledTraff: Traff?
         var selectedLeaf: String?
+        var markeradeBlad: Set<String> = []     // allt valt i objektträdet (flerval)
         var specColors: [String: PartSpec] = [:]
         var asmCenter = V3(0, 0, 0)
         let rit = RitTillstand()             // Rita.swift
@@ -770,7 +771,13 @@ struct ModelView: NSViewRepresentable {
 
         @objc func clicked(_ g: NSClickGestureRecognizer) {
             guard let v = view, g.state == .ended else { return }
-            click(at: g.location(in: v))
+            let p = g.location(in: v)
+            // andra klicket i ett dubbelklick: igenkännaren kan ta musen innan vyns mouseDown ser clickCount 2
+            if (NSApp.currentEvent?.clickCount ?? 1) >= 2, tool != .rita {
+                if !dubbelklick(p) { fitView() }
+                return
+            }
+            click(at: p)
         }
 
         /// Ett klick i vyn (också anropbart direkt, t.ex. från tester): placerar snitt eller kör aktivt verktyg.

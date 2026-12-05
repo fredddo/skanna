@@ -320,8 +320,13 @@ extension ModelView.Coordinator {
 
     // MARK: Markering och info
 
-    func commit(_ t: Traff?, _ info: Info?, part: String?) {
+    /// franLista: valet kommer från objektträdet (som redan har sitt flerval); annars blir trädets val det här objektet.
+    func commit(_ t: Traff?, _ info: Info?, part: String?, franLista: Bool = false) {
         guard let run else { return }
+        if !franLista {
+            let rad: Set<String> = t.flatMap { $0.objekt ?? $0.del }.map { [$0] } ?? []
+            if run.markerade != rad { run.markerade = rad }
+        }
         handledTraff = t
         knownSelectedPart = part
         run.traff = t
@@ -789,12 +794,28 @@ extension ModelView.Coordinator {
 
     /// Rad i objektträdet: en kropp väljs som kropp, en del med flera kroppar som hel del, skanningen som skanning.
     func valjFranLista(_ id: String) {
-        if id == "skanning" { commit(Traff(slag: .objekt, del: id, pos: .zero), scanInfo(), part: id); return }
-        if let leaf = leaves[id] { commit(objectTraff(leaf, pos: leaf.center), objectInfo(leaf), part: leaf.del); return }
-        let kroppar = leaves.values.filter { $0.del == id }.sorted { $0.id < $1.id }
+        if id == "skanning" { commit(Traff(slag: .objekt, del: id, pos: .zero), scanInfo(), part: id, franLista: true); return }
+        if let leaf = leaves[id] { commit(objectTraff(leaf, pos: leaf.center), objectInfo(leaf), part: leaf.del, franLista: true); return }
+        // en komponentgrupp: hela delen blir det aktiva valet (gruppens kroppar lyser via markeradeBlad)
+        let del = id.split(separator: "\u{1F}", omittingEmptySubsequences: false).first.map(String.init) ?? id
+        let kroppar = leaves.values.filter { $0.del == del }.sorted { $0.id < $1.id }
         if let leaf = kroppar.first {
-            commit(Traff(slag: .objekt, del: id, pos: d3(leaf.center)), objectInfo(leaf, whole: kroppar.count > 1), part: id)
-        } else if run?.selectedPart != id { run?.selectedPart = id }   // del utan geometri: bara i trädet
+            commit(Traff(slag: .objekt, del: del, pos: d3(leaf.center)), objectInfo(leaf, whole: kroppar.count > 1), part: del, franLista: true)
+        } else if run?.selectedPart != del { run?.selectedPart = del }   // del utan geometri: bara i trädet
+    }
+
+    /// Kropparna (leaf-id) för det som är valt i objektträdet: en del med sina underdelar, en kropp, en komponentgrupp.
+    func bladFor(_ valda: Set<String>) -> Set<String> {
+        var ut = Set<String>()
+        for id in valda {
+            let d = id.split(separator: "\u{1F}", omittingEmptySubsequences: false).map(String.init)
+            if d.count > 1 {
+                let sti = Array(d.dropFirst())
+                ut.formUnion(leaves.values.filter { $0.del == d[0] && Array($0.grupp.prefix(sti.count)) == sti }.map(\.id))
+            } else if let l = leaves[id], l.multi { ut.insert(l.id) }
+            else { ut.formUnion(leaves.values.filter { $0.del == id || foralder($0.del) == id }.map(\.id)) }
+        }
+        return ut
     }
 
     /// Dubbelklick: i Flytta läggs objektet tillbaka; annars väljs objektet och objektträdet fälls ut ner till det
@@ -846,6 +867,8 @@ extension ModelView.Coordinator {
         ritSync()
         applyColors(specs)
         applyLayout(animated: true)
+        let mb = bladFor(run.markerade)
+        if mb != markeradeBlad { markeradeBlad = mb; restyleParts() }
         // rad i objektträdet: välj kroppen/delen som om den klickats i modellen
         if let id = run.listVal {
             DispatchQueue.main.async { [weak self] in

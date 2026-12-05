@@ -6,6 +6,12 @@ och mallar ligger i `~/git/worldforge/local/skanna-v2/`. Den vanliga appen, `loc
 tillfällig mapp.
 
 ## Kort
+- **Objektträdet är en vanlig macOS-lista:** klick väljer direkt (ingen fördröjning längre – raden väntade förut på ett
+  eventuellt dubbelklick), ⇧-klick väljer allt mellan, ⌘-klick lägger till/tar bort, piltangenterna flyttar. Allt valt
+  lyser upp i modellen; det senast valda styr infoboxen och chattens plats. Högerklick gäller det valda (Visa bara de
+  här, Släck/Tänd, Radera N delar), dubbelklick på en del byter namn. Raden växer inte längre när den väljs (det var det
+  som fick listan att hoppa). Grupper i en importerad sammanställning går också att välja. **Dubbelklick i modellen**
+  fäller nu ut trädet på riktigt (klickigenkännaren tog förut det andra klicket innan vyn såg att det var ett dubbelklick).
 - **Klick i objektträdet väljer på riktigt:** en kropps rad (t.ex. en tallrik i ett fjäderpaket) väljer kroppen – den
   lyser upp i modellen, raden markeras och infoboxen gäller den. Delens rad väljer hela delen; samma rad igen avmarkerar.
   Förut gjorde en kropps rad ingenting. **Dubbelklick på ett objekt i modellen** väljer det, fäller ut trädet ner till
