@@ -269,6 +269,7 @@ def packa(projekt, med=(), fran=None) -> dict:
     dolda = set(x for x in obj.get("dolda") or [] if isinstance(x, str))
     borttagna = set(x for x in obj.get("borttagna") or [] if isinstance(x, str))
     egna = {k: v for k, v in (obj.get("namn") or {}).items() if isinstance(v, str) and v.strip()}
+    egna_besk = {k: v for k, v in (obj.get("beskrivningar") or {}).items() if isinstance(v, str) and v.strip()}
     ordning = [x for x in obj.get("ordning") or [] if isinstance(x, str)]
 
     kanda = {d["id"] for d in poster} | {"skanning"}
@@ -284,8 +285,9 @@ def packa(projekt, med=(), fran=None) -> dict:
         ext = Path(fil).suffix.lower()
         post = {"id": d["id"], "namn": d.get("namn") or d["id"], "farg": d.get("farg"),
                 "foralder": d.get("foralder") or None, "roll": d.get("roll") or "del"}
-        if isinstance(d.get("beskrivning"), str) and d["beskrivning"]:
-            post["beskrivning"] = d["beskrivning"]
+        besk = egna_besk.get(d["id"]) or d.get("beskrivning")   # användarens text (appens infobox) går före Claudes
+        if isinstance(besk, str) and besk:
+            post["beskrivning"] = besk
         if ext == ".json":
             f = cad / Path(fil).name
             if not f.is_file():

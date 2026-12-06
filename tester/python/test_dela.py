@@ -161,6 +161,11 @@ class Paket(unittest.TestCase):
         self.assertLessEqual(len(liten["t"]) // 3, 2000)
         self.assertGreater(len(liten["t"]) // 3, 200)
 
+    def test_egen_beskrivning_gar_fore_claudes(self):
+        lagring.uppdatera_json(self.p / "cad" / "objekt.json", lambda o: o.update(beskrivningar={"lock": "Min text\nmed två rader"}))
+        delar = {d["id"]: d for d in dela.packa(self.p)["delar"]}
+        self.assertEqual(delar["lock"]["beskrivning"], "Min text\nmed två rader")
+
     def test_sparade_vyer_foljer_med_utan_bilder(self):
         kam = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 10, 20, 300, 1]
         lagring.skriv_json(self.p / "cad" / "vyer.json", [

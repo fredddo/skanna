@@ -239,6 +239,7 @@ extension Runner {
         let ov = loadObjektVisning()
         undoPaused = true
         objektOrdning = ov.ordning; egnaNamn = ov.namn; hidden = Set(ov.dolda); borttagna = Set(ov.borttagna ?? [])
+        egnaBeskrivningar = ov.beskrivningar ?? [:]
         cadStamp = .distantPast
         reloadCad()
         resetUndo()

@@ -593,6 +593,10 @@ struct Inspector: View {
                 }
             }
         }
+        if let id = (run.traff?.del ?? run.selectedPart).flatMap({ $0.split(separator: "#").first.map(String.init) }),
+           let p = run.parts.first(where: { $0.id == id }) {
+            BeskrivningRuta(run: run, del: p).id(p.id)
+        }
         if let t = run.traff, t.slag == .kant, let del = t.del {
             Divider()
             HStack(spacing: 6) {
@@ -627,6 +631,66 @@ struct Inspector: View {
         // projekt.py hittar kanten igen via dess mittpunkt (kanter[].mitt i ytor.json), inte via klickpunkten
         let mitt = t.kant.flatMap { run.edgeMid(del: del, kant: $0) } ?? [t.pos.x, t.pos.y, t.pos.z]
         run.kantbehandla(Kantbehandling(del: del, kant: t.kant, mitt: mitt, typ: typ, matt: v, tid: isoNu()), namn: name)
+    }
+}
+
+/// Delens beskrivning i infoboxen: hela texten i en ruta som scrollar, och redigerbar. Användarens text sparas i
+/// cad/objekt.json (som egna namn) och skrivs inte över när Claude bygger om delen.
+struct BeskrivningRuta: View {
+    @ObservedObject var run: Runner
+    let del: PartInfo
+    @State private var text = ""
+    @FocusState private var fokus: Bool
+
+    private var sparad: String { del.beskrivning ?? "" }
+    private var andrad: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines) != sparad.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var egen: Bool { run.egnaBeskrivningar[del.id] != nil }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 4) {
+                Text("Beskrivning").font(.caption).foregroundStyle(.secondary)
+                if egen { Text("· din text").font(.caption2).foregroundStyle(.secondary) }
+                Spacer()
+            }
+            ZStack(alignment: .topLeading) {
+                TextEditor(text: $text)
+                    .font(.callout)
+                    .scrollContentBackground(.hidden)
+                    .focused($fokus)
+                    .accessibilityIdentifier("beskrivning")
+                if text.isEmpty {
+                    Text("Ingen beskrivning – skriv en här").font(.callout).foregroundStyle(.tertiary)
+                        .padding(.leading, 5).allowsHitTesting(false)
+                }
+            }
+            .frame(minHeight: 44, idealHeight: hojd, maxHeight: 180)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(4)
+            .background(RoundedRectangle(cornerRadius: 6).fill(Color(nsColor: .textBackgroundColor).opacity(fokus ? 0.9 : 0.45)))
+            .overlay(RoundedRectangle(cornerRadius: 6).stroke(fokus ? Color.accentColor.opacity(0.6) : Color.secondary.opacity(0.2)))
+            if andrad || egen {
+                HStack(spacing: 6) {
+                    if andrad {
+                        Button("Spara") { run.sattBeskrivning(del.id, text); fokus = false }.keyboardShortcut(.return, modifiers: .command)
+                        Button("Ångra") { text = sparad; fokus = false }
+                    }
+                    Spacer()
+                    if egen && !andrad {
+                        Button("Claudes text") { run.sattBeskrivning(del.id, ""); text = del.claudeBeskrivning ?? "" }
+                            .tips("Ta bort din text och visa Claudes beskrivning igen")
+                    }
+                }.controlSize(.small)
+            }
+        }
+        .onAppear { text = sparad }
+        .onChange(of: sparad) { _, ny in if !fokus { text = ny } }
+    }
+
+    /// Ungefärlig höjd för texten (ca 50 tecken per rad i den 290 pt breda rutan), så att korta texter blir låga.
+    private var hojd: CGFloat {
+        let rader = text.split(separator: "\n", omittingEmptySubsequences: false).reduce(0) { $0 + max(1, ($1.count + 49) / 50) }
+        return CGFloat(min(max(rader, 2), 10)) * 17 + 6
     }
 }
 

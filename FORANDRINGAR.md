@@ -6,6 +6,11 @@ och mallar ligger i `~/git/worldforge/local/skanna-v2/`. Den vanliga appen, `loc
 tillfällig mapp.
 
 ## Kort
+- **Beskrivningen i infoboxen, redigerbar:** när en del är vald visar appens infobox hela delens beskrivning i en ruta
+  som scrollar, och du kan skriva om den (Spara / Ångra, ⌘↩ sparar). Din text sparas i `cad/objekt.json` som dina
+  egna namn, skrivs inte över när Claude bygger om delen, följer med i delningar, och Claude får veta ändringen.
+  "Claudes text" tar tillbaka originalet. I **webbvisaren** går beskrivningsrutan att dra åt sidan i greppet eller
+  rubriken (dubbelklick på greppet lägger tillbaka den), och en lång beskrivning scrollar i rutan.
 - **Sparade snitt går att ta bort igen:** högerklick på ett sparat snitt ger Visa snittet, Byt namn och Ta bort
   snittet, och ⌫ tar bort de valda. (Sedan objektträdet blev en vanlig lista tog listans egen meny alla högerklick,
   så snittets meny med Ta bort syntes aldrig.) Snitten är nu vanliga rader i listan: ett klick visar snittet.

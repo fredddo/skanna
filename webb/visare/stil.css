@@ -162,7 +162,14 @@ kbd { font: 11px ui-monospace, Menlo, monospace; color: var(--dampad); margin-le
 }
 #info { left: 50%; transform: translateX(-50%); bottom: max(14px, env(safe-area-inset-bottom)); min-width: 220px; max-width: min(440px, calc(100vw - 24px)); padding-right: 36px; }
 #info .stang { position: absolute; top: 4px; right: 4px; border: none; background: none; }
-#info h3 { margin: 0 0 4px; font-size: 14px; }
+#info h3 { margin: 0 0 4px; font-size: 14px; cursor: move; user-select: none; -webkit-user-select: none; }
+#info.flyttad { transform: none; bottom: auto; }
+#info.drar { opacity: 0.92; transition: none; }
+#info .grepp { width: 38px; height: 14px; margin: -8px auto 0; cursor: move; touch-action: none; position: relative; }
+#info .grepp::before { content: ""; position: absolute; left: 0; right: 0; top: 5px; height: 4px; border-radius: 2px; background: var(--linje); }
+#info .grepp:hover::before { background: var(--dampad); }
+#info h3 { touch-action: none; }
+#info p.hjalp { margin: 6px 0 0; max-height: 40vh; overflow: auto; white-space: pre-wrap; font-size: 13px; color: var(--text); }
 #info table { border-collapse: collapse; font-variant-numeric: tabular-nums; }
 #info td { padding: 1px 12px 1px 0; vertical-align: top; }
 #info td:first-child { color: var(--dampad); }

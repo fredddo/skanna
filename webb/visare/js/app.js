@@ -522,6 +522,51 @@ function visaInfo(rubrik, rader = [], under = null, stort = null) {
 
 function stangInfo() { $("info").hidden = true; }
 
+/** Infokortet går att dra åt sidan (greppet eller rubriken); läget behålls tills sidan laddas om. Dubbelklick på
+ *  greppet lägger tillbaka det nere i mitten. */
+function ladFlyttaInfo() {
+  const kort = $("info");
+  let start = null;
+  const inom = () => {
+    if (!kort.classList.contains("flyttad")) return;
+    const r = kort.getBoundingClientRect();
+    const x = Math.max(4 - r.width + 60, Math.min(innerWidth - 60, r.left));
+    const y = Math.max(4, Math.min(innerHeight - 40, r.top));
+    kort.style.left = `${x}px`; kort.style.top = `${y}px`;
+  };
+  const ned = (e) => {
+    if (e.button !== 0 || e.target.closest("button, a, input, textarea")) return;
+    const r = kort.getBoundingClientRect();
+    start = { x: e.clientX, y: e.clientY, left: r.left, top: r.top };
+    kort.classList.add("flyttad", "drar");
+    kort.style.left = `${r.left}px`; kort.style.top = `${r.top}px`;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  };
+  const drag = (e) => {
+    if (!start) return;
+    kort.style.left = `${start.left + e.clientX - start.x}px`;
+    kort.style.top = `${start.top + e.clientY - start.y}px`;
+  };
+  const upp = () => { if (!start) return; start = null; kort.classList.remove("drar"); inom(); };
+  const kopplaPa = (el) => {
+    el.addEventListener("pointerdown", ned);
+    el.addEventListener("pointermove", drag);
+    el.addEventListener("pointerup", upp);
+    el.addEventListener("pointercancel", upp);
+  };
+  kopplaPa($("infoGrepp"));
+  // rubriken byts varje gång kortet fylls: lyssna på kortet och släpp igenom bara rubriken
+  kort.addEventListener("pointerdown", (e) => { if (e.target.closest("h3")) ned(e); });
+  kort.addEventListener("pointermove", drag);
+  kort.addEventListener("pointerup", upp);
+  kort.addEventListener("pointercancel", upp);
+  $("infoGrepp").addEventListener("dblclick", () => {
+    kort.classList.remove("flyttad"); kort.style.left = ""; kort.style.top = "";
+  });
+  addEventListener("resize", inom);
+}
+
 // ---------------------------------------------------------------- klick i 3D
 
 function klick(x, y, pekTyp) {
@@ -1077,6 +1122,7 @@ function kopplaHandelser() {
   ladDrag($("objektpanel")); ladDrag($("kommentarpanel"));
   $("knappVisaAlla").addEventListener("click", () => { S.dolda = new Set(); ritaTrad(); begar(); });
   $("knappBaraVald").addEventListener("click", baraVald);
+  ladFlyttaInfo();
   $("infoStang").addEventListener("click", () => {
     stangInfo();
     S.matning = { a: null, b: null }; S.aktivKommentar = null;

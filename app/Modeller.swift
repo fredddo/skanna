@@ -165,7 +165,8 @@ struct PartInfo: Decodable, Identifiable, Hashable {
     let roll: String        // "referens" | "design"
     let farg: String
     let export: String?
-    let beskrivning: String?
+    var beskrivning: String?        // användarens text (cad/objekt.json) om den finns, annars Claudes
+    var claudeBeskrivning: String? = nil   // Claudes text ur delar.json (sätts av applyObjekt)
     var bambu: BambuDict? = nil   // del-skriptets Bambu-inställningar (prj.del_(…, bambu={…})); cad/utskrift.json går före
     var skript: String? = nil     // del-skriptet i cad/skript/ som gjorde delen (Radera tar bort det om det bara gör den)
     var foralder: String? = nil   // delen visas under den här delen i objektträdet (t.ex. cellbädden under distansringen,

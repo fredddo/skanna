@@ -7,6 +7,7 @@ struct ObjektVisning: Codable {
     var ordning: [String] = []
     var namn: [String: String] = [:]
     var borttagna: [String]? = nil        // raderade delar (Radera i objektträdet): visas inte, skrivs inte ut
+    var beskrivningar: [String: String]? = nil   // användarens beskrivning av delar (infoboxen), går före Claudes
 }
 
 extension Runner {
@@ -19,7 +20,8 @@ extension Runner {
     func saveObjektVisning() {
         guard let u = objektURL, FileManager.default.fileExists(atPath: u.deletingLastPathComponent().path) else { return }
         let v = ObjektVisning(dolda: hidden.sorted(), ordning: objektOrdning, namn: egnaNamn,
-                              borttagna: borttagna.isEmpty ? nil : borttagna.sorted())
+                              borttagna: borttagna.isEmpty ? nil : borttagna.sorted(),
+                              beskrivningar: egnaBeskrivningar.isEmpty ? nil : egnaBeskrivningar)
         let enc = JSONEncoder(); enc.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         if let d = try? enc.encode(v), d != (try? Data(contentsOf: u)) { try? d.write(to: u, options: .atomic) }
     }
@@ -30,6 +32,8 @@ extension Runner {
         return list.filter { !borttagna.contains($0.id) }.enumerated().map { (i, p) -> (Int, PartInfo) in
             var q = p
             if let n = egnaNamn[p.id], !n.isEmpty { q.namn = n }
+            q.claudeBeskrivning = p.beskrivning
+            if let b = egnaBeskrivningar[p.id], !b.isEmpty { q.beskrivning = b }
             return (rank[p.id] ?? (100_000 + i), q)
         }.sorted { $0.0 < $1.0 }.map(\.1)
     }
@@ -44,6 +48,21 @@ extension Runner {
         reloadCad()
         send(questionID: "parameter", question: "Namn", text: "Bytte namn på delen \(id): \(old) → \(n.isEmpty ? "(Claudes namn)" : n) (i appen)", attachment: nil)
         reloadCad()
+    }
+
+    /// Användarens beskrivning av en del (infoboxen). Tom text eller Claudes egen text tar bort den egna.
+    func sattBeskrivning(_ id: String, _ text: String) {
+        guard let p = parts.first(where: { $0.id == id }) else { return }
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let ny: String? = t.isEmpty || t == p.claudeBeskrivning?.trimmingCharacters(in: .whitespacesAndNewlines) ? nil : t
+        guard ny != egnaBeskrivningar[id] else { return }
+        egnaBeskrivningar[id] = ny
+        historikNotera(ny == nil ? "Tillbaka till Claudes beskrivning av \(p.namn)" : "Ändrade beskrivningen av \(p.namn)")
+        saveObjektVisning()
+        reloadCad()
+        send(questionID: "parameter", question: "Beskrivning",
+             text: ny.map { "Ändrade beskrivningen av delen \(id) (i appen) till:\n\($0)" } ?? "Tog bort min egen beskrivning av delen \(id) – din gäller igen (i appen)",
+             attachment: nil)
     }
 
     /// Radera en del: den försvinner direkt (cad/objekt.json "borttagna"), och gör dess del-skript bara den delen läggs

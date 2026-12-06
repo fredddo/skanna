@@ -85,6 +85,27 @@ enum Scenarier {
             .gor { run.sectionOn = false; run.markera([]) }, .vanta(0.3),
         ]),
 
+        s("Delens beskrivning går att ändra och tåla ombygge", [
+            .gor { run.markera(["lock"]) }, .vanta(0.6), .gor {
+                let claude = run.parts.first { $0.id == "lock" }?.beskrivning
+                kolla(run.info != nil, "infoboxen ska visas för Lock")
+                run.sattBeskrivning("lock", "Min egen text\nrad två")
+            }, .vanta(0.6), .gor {
+                kolla(run.parts.first { $0.id == "lock" }?.beskrivning == "Min egen text\nrad två", "delen ska visa min text: \(run.parts.first { $0.id == "lock" }?.beskrivning ?? "-")")
+                kolla(run.loadObjektVisning().beskrivningar?["lock"] == "Min egen text\nrad två", "texten ska sparas i objekt.json")
+                kolla(run.parts.first { $0.id == "lock" }?.claudeBeskrivning != nil, "Claudes text ska finnas kvar bredvid")
+                run.reloadCad()
+            }, .vanta(0.6), .gor {
+                kolla(run.parts.first { $0.id == "lock" }?.beskrivning == "Min egen text\nrad två", "min text ska klara att delarna läses om")
+                run.sattBeskrivning("lock", "")
+            }, .vanta(0.6), .gor {
+                let p = run.parts.first { $0.id == "lock" }
+                kolla(p?.beskrivning == p?.claudeBeskrivning && run.egnaBeskrivningar.isEmpty, "tom text ska ge tillbaka Claudes beskrivning")
+                kolla(run.loadObjektVisning().beskrivningar == nil, "objekt.json ska inte ha kvar någon egen beskrivning")
+            },
+            .gor { run.markera([]) }, .vanta(0.3),
+        ]),
+
         s("Öppna projekt", [.gor {
             kolla(Set(run.parts.map(\.id)) == ["lada", "lock", "insats", "fotter"], "delarna: \(run.parts.map(\.id))")
             kolla(run.parts.first { $0.id == "insats" }?.foralder == "lada", "insats ska ha föräldern lada")
