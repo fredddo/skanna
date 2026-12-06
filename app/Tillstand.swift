@@ -398,10 +398,17 @@ final class Runner: ObservableObject {
     func markera(_ ny: Set<String>) {
         let nya = ny.subtracting(markerade)
         if ny != markerade { markerade = ny }
-        guard !ny.isEmpty else { traff = nil; info = nil; selectedPart = nil; listVal = nil; return }
-        if let a = nya.sorted().first { listVal = a }
-        else if let aktiv = traff.flatMap({ $0.objekt ?? $0.del }), !ny.contains(aktiv) { listVal = ny.sorted().first }
+        // sparade snitt är också rader i listan: att välja ett visar det, men det är inget objekt i modellen
+        if let s = nya.filter(Runner.arSnittRad).sorted().first, let v = snittvyer.first(where: { Runner.snittRad($0.id) == s }) { showSection(v) }
+        let objekt = ny.filter { !Runner.arSnittRad($0) }
+        guard !objekt.isEmpty else { traff = nil; info = nil; selectedPart = nil; listVal = nil; return }
+        if let a = nya.filter({ !Runner.arSnittRad($0) }).sorted().first { listVal = a }
+        else if let aktiv = traff.flatMap({ $0.objekt ?? $0.del }), !objekt.contains(aktiv) { listVal = objekt.sorted().first }
     }
+
+    /// Ett sparat snitts rad-id i objektträdet.
+    static func snittRad(_ id: String) -> String { "snitt:" + id }
+    static func arSnittRad(_ id: String) -> Bool { id.hasPrefix("snitt:") }
 
     /// Välj en rad (som ett vanligt klick i objektträdet); samma ensamma rad igen avmarkerar.
     func selectPart(_ id: String?) {
@@ -558,7 +565,12 @@ final class Runner: ObservableObject {
         writeSections()
         toast = "Snittvyn sparad under Snitt i objektträdet"
     }
-    func deleteSection(_ id: String) { snittvyer.removeAll { $0.id == id }; writeSections() }
+    func deleteSection(_ id: String) {
+        snittvyer.removeAll { $0.id == id }
+        if aktivSnittvy == id { aktivSnittvy = nil }
+        markerade.remove(Runner.snittRad(id))
+        writeSections()
+    }
     func renameSection(_ id: String, _ namn: String) {
         guard let i = snittvyer.firstIndex(where: { $0.id == id }) else { return }
         snittvyer[i].namn = namn; writeSections()

@@ -321,7 +321,53 @@ def packa(projekt, med=(), fran=None) -> dict:
             d["foralder"] = None
         d["dold"] = d["id"] in dolda
     return {"version": 1, "namn": _projektnamn(p), "skapad": lagring.ny_tid(), "enhet": "mm",
-            "fran": fran if isinstance(fran, str) and fran.strip() else None, "brevlada": None, "delar": ut}
+            "fran": fran if isinstance(fran, str) and fran.strip() else None, "brevlada": None, "delar": ut,
+            "vyer": _vyer(cad, ids)}
+
+
+MAX_VYER = 40
+
+
+def _tal(x, n):
+    """Lista med n ändliga tal, annars None."""
+    if not isinstance(x, list) or len(x) != n:
+        return None
+    try:
+        t = [float(v) for v in x]
+    except (TypeError, ValueError):
+        return None
+    return t if all(math.isfinite(v) for v in t) else None
+
+
+def _vyer(cad, ids):
+    """Sparade vyer (cad/vyer.json): kamera, mål, släckta, flyttade och sprängvy – bara för delar som följer med.
+    Miniatyrerna (appens skärmbilder) följer inte med: de kan visa skanning och nätdelar som inte delas. Snitt,
+    fotoläge, färgschema och opacitet följer inte heller med (visaren har dem inte)."""
+    try:
+        rad = lagring.las_json(cad / "vyer.json", [])
+    except lagring.Trasig:
+        return []
+    if not isinstance(rad, list):
+        return []
+    med_id = lambda k: isinstance(k, str) and k.split("#")[0].split("\x1f")[0] in ids
+    ut = []
+    for v in rad[:MAX_VYER]:
+        if not isinstance(v, dict):
+            continue
+        kamera, mal = _tal(v.get("kamera"), 16), _tal(v.get("mal"), 3)
+        if kamera is None or mal is None:
+            continue
+        flytt = lambda d: {k: t for k, t in ((k, _tal(x, 3)) for k, x in (d or {}).items() if med_id(k)) if t} \
+            if isinstance(d, dict) else {}
+        explode = v.get("explode")
+        ut.append({
+            "id": str(v.get("id") or len(ut)), "namn": str(v.get("namn") or f"Vy {len(ut) + 1}")[:80],
+            "kamera": kamera, "mal": mal,
+            "dolda": [k for k in v.get("dolda") or [] if med_id(k)],
+            "flyttade": flytt(v.get("flyttade")), "sprangflyttade": flytt(v.get("sprangflyttade")),
+            "explode": min(1.0, max(0.0, float(explode))) if isinstance(explode, (int, float)) and math.isfinite(explode) else 0.0,
+        })
+    return ut
 
 
 def _kodat(paket):

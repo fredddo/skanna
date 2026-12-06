@@ -240,3 +240,38 @@ kbd { font: 11px ui-monospace, Menlo, monospace; color: var(--dampad); margin-le
   .trad-rad { min-height: 40px; }
   .oga { width: 40px; height: 34px; }
 }
+
+/* vykub och sparade vyer, uppe till höger som i appen */
+#vyhorn {
+  position: fixed; z-index: 3; top: 104px; right: 12px; display: flex; align-items: flex-start; gap: 10px;
+  pointer-events: none; transition: right 0.15s;
+}
+#kommentarpanel:not([hidden]) ~ #vyhorn { right: 340px; }
+#vyhorn > * { pointer-events: auto; }
+#vykub { width: 62px; height: 62px; position: relative; flex: none; margin: 6px; }
+#kubKropp { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transform-style: preserve-3d; }
+.kubsida {
+  position: absolute; left: -31px; top: -31px; width: 62px; height: 62px; min-height: 0; padding: 0;
+  display: flex; align-items: center; justify-content: center; text-align: center; white-space: pre-line;
+  font: 700 9px/1.15 system-ui, -apple-system, sans-serif; letter-spacing: 0.02em; color: var(--dampad);
+  background: var(--yta-fast); border: 1.5px solid var(--linje); border-radius: 3px; transform-origin: 50% 50%;
+}
+.kubsida:hover { background: var(--accent-svag); border-color: var(--accent); color: var(--text); }
+.kubsida.aktiv { border-color: var(--accent); color: var(--accent); }
+#sparadeVyer {
+  display: flex; gap: 6px; max-width: min(calc(6 * 62px + 5 * 6px + 12px), calc(100vw - 120px)); overflow-x: auto; padding: 4px 6px;
+  background: var(--yta); border-radius: var(--radie); box-shadow: var(--skugga); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+}
+#sparadeVyer[hidden] { display: none; }
+.vyknapp {
+  flex: none; width: 62px; min-height: 0; padding: 2px; display: flex; flex-direction: column; align-items: center; gap: 2px;
+  border-radius: 7px; background: transparent; border-color: transparent;
+}
+.vyknapp img { width: 56px; height: 56px; border-radius: 5px; display: block; background: var(--duk); }
+.vyknapp span { font-size: 10px; color: var(--dampad); max-width: 58px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vyknapp.vald { border-color: var(--accent); }
+@media (max-width: 720px) {
+  #vyhorn { top: auto; bottom: max(70px, calc(env(safe-area-inset-bottom) + 60px)); right: 8px; flex-direction: column-reverse; align-items: flex-end; }
+  #kommentarpanel:not([hidden]) ~ #vyhorn { display: none; }
+  #sparadeVyer { max-width: calc(100vw - 16px); }
+}

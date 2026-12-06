@@ -161,6 +161,29 @@ class Paket(unittest.TestCase):
         self.assertLessEqual(len(liten["t"]) // 3, 2000)
         self.assertGreater(len(liten["t"]) // 3, 200)
 
+    def test_sparade_vyer_foljer_med_utan_bilder(self):
+        kam = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 10, 20, 300, 1]
+        lagring.skriv_json(self.p / "cad" / "vyer.json", [
+            {"id": "vy-1", "namn": "Snett", "kamera": kam, "mal": [0, 0, 0], "dolda": ["lock", "overdel", "lada#1", "fotter"],
+             "flyttade": {"lada": [1, 2, 3], "overdel": [4, 5, 6], "lada\x1fgrupp": [0, 0, 1]}, "explode": 0.5,
+             "opacitet": {"lada": 0.3}, "fargschema": "del", "foto": "bild_0007.heic",
+             "snitt": {"id": "s", "namn": "Snitt", "axel": 0, "lage": 1, "tecken": 1}},
+            {"id": "trasig", "namn": "Trasig", "kamera": [1, 2], "mal": [0, 0, 0]},
+            "skräp"])
+        (self.p / "cad" / "vyer").mkdir()
+        (self.p / "cad" / "vyer" / "vy-1.png").write_bytes(b"\x89PNG hemlig skanning")
+        pk = dela.packa(self.p)
+        self.assertEqual(len(pk["vyer"]), 1)
+        v = pk["vyer"][0]
+        self.assertEqual((v["id"], v["namn"], v["kamera"], v["mal"], v["explode"]), ("vy-1", "Snett", kam, [0, 0, 0], 0.5))
+        self.assertEqual(v["dolda"], ["lock", "lada#1"])                # nätdel som inte delas och borttagen del följer inte med
+        self.assertEqual(v["flyttade"], {"lada": [1, 2, 3], "lada\x1fgrupp": [0, 0, 1]})
+        self.assertFalse({"foto", "snitt", "opacitet", "fargschema", "bild"} & set(v))
+        self.assertNotIn("hemlig", json.dumps(pk))
+        self.assertIn("overdel", dela.packa(self.p, med=["overdel"])["vyer"][0]["dolda"])
+        (self.p / "cad" / "vyer.json").write_text("{trasig")
+        self.assertEqual(dela.packa(self.p)["vyer"], [])
+
     def test_inga_sokvagar_i_paketet(self):
         pk = dela.packa(self.p, med=["overdel", "skanning"])
         for s in alla_strangar(pk):

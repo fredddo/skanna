@@ -10,6 +10,7 @@ import { borjaDra, dra, placeraBlad, synlig } from "./sprang.js";
 import { stralMotModell } from "./stralar.js";
 import { fallUtTillValt, radTand, tradRader, valdRad, valdStig, vaxlaOga } from "./trad.js";
 import { add, dot, hexFarg, len, mul, sub } from "./vektor.js";
+import { lasVyer, SIDOR, sidMatris } from "./vykub.js";
 
 const $ = (id) => document.getElementById(id);
 const grov = matchMedia("(pointer: coarse)");
@@ -27,6 +28,7 @@ const S = {
   ny: null, aktivKommentar: null,
   farger: { bakgrund: [0.9, 0.9, 0.9], accent: [0.12, 0.43, 0.84] },
   fastCache: new Map(),
+  vyer: [],          // sparade vyer från appen (paketets "vyer")
 };
 
 // ---------------------------------------------------------------- start
@@ -48,6 +50,7 @@ async function start() {
     laddarText("Bygger 3D-vyn …");
     await new Promise((r) => requestAnimationFrame(() => r()));
     S.modell = byggModell(paket);
+    S.vyer = lasVyer(paket);
     try {
       S.ritare = new Ritare($("duk"));
     } catch {
@@ -101,7 +104,121 @@ function oppnaVy() {
   ritaTrad();
   ritaKommentarer();
   $("laddar").hidden = true;
+  byggVykub();
+  byggVyrad();
   passaIn(false);
+  requestAnimationFrame(ritaMiniatyrer);
+}
+
+// ---------------------------------------------------------------- vykub och sparade vyer (som i appen)
+
+const KUB = 62;
+let kubNyckel = "";
+
+function byggVykub() {
+  const kropp = $("kubKropp");
+  kropp.replaceChildren();
+  for (const sida of SIDOR) {
+    const b = document.createElement("button");
+    b.className = "kubsida";
+    b.textContent = sida.text;
+    b.title = sida.text.replace("\n", " ").toLowerCase().replace(/^./, (c) => c.toUpperCase()) + " (rak vy)";
+    b.setAttribute("aria-label", b.title);
+    b.addEventListener("click", () => standardvy(sida.vy));
+    sida.el = b;
+    kropp.append(b);
+  }
+  $("vyhorn").hidden = false;
+}
+
+function ritaVykub() {
+  const b = S.kamera.bas();
+  const nyckel = [...b.hoger, ...b.upp].map((x) => x.toFixed(4)).join(",");
+  if (nyckel === kubNyckel) return;
+  kubNyckel = nyckel;
+  for (const sida of SIDOR) {
+    if (!sida.el) continue;
+    const { matris, syns } = sidMatris(sida, b, KUB);
+    sida.el.style.transform = `matrix3d(${matris.map((x) => +x.toFixed(5)).join(",")})`;
+    sida.el.style.visibility = syns ? "visible" : "hidden";
+    sida.el.classList.toggle("aktiv", S.kamera.orto === sida.vy);
+  }
+}
+
+function byggVyrad() {
+  const rad = $("sparadeVyer");
+  rad.replaceChildren();
+  rad.hidden = !S.vyer.length;
+  for (const v of S.vyer) {
+    const b = document.createElement("button");
+    b.className = "vyknapp";
+    b.title = `${v.namn} – sparad vy`;
+    b.setAttribute("aria-label", v.namn);
+    const namn = document.createElement("span");
+    namn.textContent = v.namn;
+    b.append(namn);
+    b.addEventListener("click", () => visaVy(v));
+    v.el = b;
+    rad.append(b);
+  }
+}
+
+/** Lägen som en sparad vy ändrar – för att kunna rita miniatyrerna och sedan ställa tillbaka. */
+function vyLage() {
+  const k = S.kamera;
+  return { yaw: k.yaw, pitch: k.pitch, dist: k.dist, target: [...k.target], orto: k.orto,
+    dolda: new Set(S.dolda), flytt: new Map(S.flytt), sprangFlytt: new Map(S.sprangFlytt), t: S.t };
+}
+function satVyLage(l) {
+  Object.assign(S.kamera, { yaw: l.yaw, pitch: l.pitch, dist: l.dist, target: [...l.target], orto: l.orto });
+  S.dolda = new Set(l.dolda); S.flytt = new Map(l.flytt); S.sprangFlytt = new Map(l.sprangFlytt); S.t = l.t;
+}
+function vyTillLage(v) {
+  return { ...v.kamera, orto: null, dolda: v.dolda, flytt: v.flytt, sprangFlytt: v.sprangFlytt, t: v.t };
+}
+
+/** Miniatyrerna ritas här av visaren själv (appens skärmbilder följer inte med – de kan visa sådant som inte delas). */
+function ritaMiniatyrer() {
+  if (!S.vyer.length) return;
+  const duk = $("duk");
+  const fore = vyLage(), val = S.val, hover = S.hover;
+  S.val = null; S.hover = null;
+  const sida = 112, ut = document.createElement("canvas");
+  ut.width = ut.height = sida;
+  const g = ut.getContext("2d");
+  try {
+    for (const v of S.vyer) {
+      satVyLage(vyTillLage(v));
+      ritaNu();
+      const s = Math.min(duk.width, duk.height);
+      if (!(s > 0)) continue;
+      g.clearRect(0, 0, sida, sida);
+      g.drawImage(duk, (duk.width - s) / 2, (duk.height - s) / 2, s, s, 0, 0, sida, sida);
+      const img = new Image();
+      img.alt = "";
+      img.src = ut.toDataURL("image/png");
+      v.el?.prepend(img);
+    }
+  } finally {
+    satVyLage(fore); S.val = val; S.hover = hover;
+    ritaNu();
+  }
+}
+
+function visaVy(v) {
+  const k = S.kamera;
+  const fran = { target: [...k.target], dist: k.dist };
+  S.dolda = new Set(v.dolda);
+  S.flytt = new Map(v.flytt);
+  S.sprangFlytt = new Map(v.sprangFlytt);
+  k.yaw = v.kamera.yaw; k.pitch = v.kamera.pitch; k.orto = null;
+  k.target = [...v.kamera.target]; k.dist = v.kamera.dist;
+  animeraKamera(fran, { target: [...v.kamera.target], dist: v.kamera.dist });
+  satSprang(v.t, true);
+  for (const x of S.vyer) x.el?.classList.toggle("vald", x === v);
+  ritaTrad();
+  ortoLapp();
+  begar();
 }
 
 // ---------------------------------------------------------------- ritning
@@ -132,6 +249,7 @@ function ritaNu() {
     bakgrund: S.farger.bakgrund, accent: S.farger.accent,
   });
   ritaOverlagg();
+  ritaVykub();
 }
 
 function lasFarger() {

@@ -6,6 +6,14 @@ och mallar ligger i `~/git/worldforge/local/skanna-v2/`. Den vanliga appen, `loc
 tillfällig mapp.
 
 ## Kort
+- **Sparade snitt går att ta bort igen:** högerklick på ett sparat snitt ger Visa snittet, Byt namn och Ta bort
+  snittet, och ⌫ tar bort de valda. (Sedan objektträdet blev en vanlig lista tog listans egen meny alla högerklick,
+  så snittets meny med Ta bort syntes aldrig.) Snitten är nu vanliga rader i listan: ett klick visar snittet.
+- **Delningar har vykub och sparade vyer:** webbvisaren har nu samma vykub som appen uppe till höger – klicka på en
+  sida för en rak, ortografisk vy. Projektets sparade vyer följer med i delningen som en rad miniatyrer bredvid
+  kuben; ett klick ger vyns kamera, släckta delar, flyttar och sprängvy. Miniatyrerna ritar visaren själv – appens
+  skärmbilder följer inte med, eftersom de kan visa skanning eller nätdelar som inte delas. Snitt, fotoläge och
+  färgschema i en vy följer inte med. Befintliga delningar får vyerna med Uppdatera.
 - **Uppdatera delning:** knappen Uppdatera vid en delning i Dela modell lägger ritningens nuvarande läge i samma
   delning – samma länk och nyckel, så den som redan har länken ser det nya utan att du skickar en ny. Det läggs upp
   direkt (som Sluta dela); listan visar när den senast uppdaterades. Nätdelar som valts vid delningen men sedan tagits

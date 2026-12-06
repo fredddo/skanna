@@ -65,6 +65,26 @@ enum Scenarier {
             .gor { run.markera([]); run.utfallda = [] }, .vanta(0.3),
         ]),
 
+        s("Sparade snitt går att välja i listan och ta bort", [
+            .gor { run.markera([]); run.saveSection(SparadSnitt(id: "test-snitt", namn: "Testsnitt", axel: 1, lage: 0, tecken: 1)) },
+            .vanta(1), .gor {
+                guard let t = tabell(win.contentView!) else { kolla(false, "objektträdet saknas"); return }
+                // raderna: snitt, det sparade snittet, Konstruktion, …
+                t.selectRowIndexes(IndexSet([1]), byExtendingSelection: false)
+            }, .vanta(0.3), .gor {
+                kolla(run.markerade == ["snitt:test-snitt"], "snittets rad ska gå att välja, valt: \(run.markerade)")
+                kolla(run.sectionOn && run.aktivSnittvy == "test-snitt", "att välja snittet ska visa det")
+                kolla(run.traff == nil && run.selectedPart == nil, "ett snitt är inget objekt i modellen")
+                run.deleteSection("test-snitt")       // det menyn och ⌫ gör (syntetiska tangenter når inte listan i testmiljön)
+            }, .vanta(0.3), .gor {
+                kolla(run.snittvyer.isEmpty, "snittet ska tas bort, kvar: \(run.snittvyer.map(\.namn))")
+                kolla(run.markerade.isEmpty && run.aktivSnittvy == nil, "det borttagna snittet ska inte vara valt längre")
+                let fil = run.cadFolder.flatMap { try? Data(contentsOf: $0.appendingPathComponent("snittvyer.json")) }
+                kolla(fil.flatMap { try? JSONDecoder().decode([SparadSnitt].self, from: $0) }?.isEmpty == true, "snittvyer.json ska vara tom")
+            },
+            .gor { run.sectionOn = false; run.markera([]) }, .vanta(0.3),
+        ]),
+
         s("Öppna projekt", [.gor {
             kolla(Set(run.parts.map(\.id)) == ["lada", "lock", "insats", "fotter"], "delarna: \(run.parts.map(\.id))")
             kolla(run.parts.first { $0.id == "insats" }?.foralder == "lada", "insats ska ha föräldern lada")

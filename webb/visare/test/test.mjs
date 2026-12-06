@@ -16,6 +16,7 @@ import { byggBVH, stralBVH, stralMotModell, triangelTraff } from "../js/stralar.
 import { fastKandidater, fastpunkter, kantKandidater, matFaste, matt, tal, ytInfo } from "../js/matt.js";
 import { Kamera } from "../js/kamera.js";
 import { harledKanter } from "../js/kanter.js";
+import { kameraFranVy, lasVyer, SIDOR, sidMatris } from "../js/vykub.js";
 
 const HAR = dirname(fileURLToPath(import.meta.url));
 const REPO = join(HAR, "..", "..", "..");
@@ -466,6 +467,46 @@ test("kamera: projektion och stråle hör ihop, standardvyer", () => {
   const p = [3, -2, 1], fore = k.projicera(p, 800, 600);
   k.zooma(0.5, p);
   nara(k.projicera(p, 800, 600).slice(0, 2), fore.slice(0, 2), 1e-6);
+});
+
+test("sparad vy från appen → samma kamera i visaren", () => {
+  const k = new Kamera();
+  for (const [yaw, pitch] of [[-0.6, 0.6], [2.5, -0.3], [-Math.PI / 2, Math.PI / 2], [0, -Math.PI / 2], [1.2, 0]]) {
+    k.yaw = yaw; k.pitch = pitch; k.dist = 123; k.target = [4, -5, 6];
+    const b = k.bas();
+    // SceneKit-kamerans transform: kolumnerna höger, upp, bakåt (kameran tittar längs −z) och läget
+    const kamera = [...b.hoger, 0, ...b.upp, 0, ...b.bak, 0, ...b.pos, 1];
+    const v = kameraFranVy({ kamera, mal: [4, -5, 6] });
+    nara(v.dist, 123, 1e-9);
+    nara(v.target, [4, -5, 6], 1e-12);
+    const k2 = new Kamera();
+    Object.assign(k2, { yaw: v.yaw, pitch: v.pitch, dist: v.dist, target: v.target });
+    const b2 = k2.bas();
+    nara(b2.bak, b.bak, 1e-9, `bak ${yaw},${pitch}`); nara(b2.hoger, b.hoger, 1e-9, `höger ${yaw},${pitch}`); nara(b2.pos, b.pos, 1e-9);
+  }
+  sant(kameraFranVy({ kamera: [1, 2], mal: [0, 0, 0] }) === null);
+  sant(kameraFranVy({ kamera: Array(16).fill(0), mal: [0, 0, 0] }) === null, "kamera i målet");
+  const vyer = lasVyer({ vyer: [{ id: "a", namn: "Ett", kamera: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 100, 1], mal: [0, 0, 0],
+    dolda: ["lock", 3], flyttade: { lada: [1, 2, 3], fel: [1] }, explode: 2 }, { namn: "trasig" }] });
+  lika(vyer.length, 1);
+  lika([...vyer[0].dolda], ["lock"]);
+  lika([...vyer[0].flytt], [["lada", [1, 2, 3]]]);
+  lika(vyer[0].t, 1);
+});
+
+test("vykuben: rätt sida vetter mot kameran och texten står rätt", () => {
+  const k = new Kamera();
+  for (const sida of SIDOR) {
+    k.standardvy(sida.vy, [0, 0, 0], 10, 800, 600);
+    const synliga = SIDOR.filter((x) => sidMatris(x, k.bas(), 60).syns).map((x) => x.vy);
+    lika(synliga, [sida.vy], sida.vy);
+    const m = sidMatris(sida, k.bas(), 60).matris;
+    nara(m.slice(0, 3), [1, 0, 0], 1e-9, `${sida.vy}: textens höger åt höger`);
+    nara(m.slice(4, 7), [0, 1, 0], 1e-9, `${sida.vy}: textens ned nedåt`);
+    nara(m.slice(12, 15), [0, 0, 30], 1e-9, `${sida.vy}: sidan ligger närmast`);
+  }
+  k.standardvy("Persp", [0, 0, 0], 10, 800, 600);
+  lika(SIDOR.filter((x) => sidMatris(x, k.bas(), 60).syns).map((x) => x.vy).sort(), ["+X", "−Y", "Topp"].sort());
 });
 
 // ---------- kör ----------

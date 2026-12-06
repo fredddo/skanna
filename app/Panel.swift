@@ -78,6 +78,18 @@ struct ObjektPanel: View {
         .accessibilityIdentifier("objekttrad")
         .environment(\.defaultMinListRowHeight, 22)
         .contextMenu(forSelectionType: String.self) { valda in meny(valda) } primaryAction: { valda in dubbelklick(valda) }
+        .onDeleteCommand { taBortSnitt(run.markerade) }
+    }
+
+    /// Sparade snitt bland de valda raderna.
+    private func valdaSnitt(_ valda: Set<String>) -> [SparadSnitt] { run.snittvyer.filter { valda.contains(Runner.snittRad($0.id)) } }
+
+    /// ⌫ i listan: tar bort valda sparade snitt (delar raderas bara via menyn).
+    private func taBortSnitt(_ valda: Set<String>) {
+        let s = valdaSnitt(valda)
+        guard !s.isEmpty else { return }
+        for v in s { run.deleteSection(v.id) }
+        run.toast = s.count == 1 ? "\(s[0].namn) borttaget" : "\(s.count) snitt borttagna"
     }
 
     private func skanningRad(_ refs: [PartInfo]) -> some View {
@@ -143,13 +155,8 @@ struct ObjektPanel: View {
                 .padding(.vertical, 2).padding(.horizontal, 4).padding(.leading, 12)
                 .background(RoundedRectangle(cornerRadius: 5).fill(on ? Color.accentColor.opacity(0.14) : Color.clear))
                 .contentShape(Rectangle())
-                .onTapGesture { run.showSection(v) }
-                .tips("Visa snittet")
-                .contextMenu {
-                    Button("Visa") { run.showSection(v) }
-                    Button("Byt namn …") { newName = v.namn; renaming = v.id }
-                    Button("Ta bort") { run.deleteSection(v.id) }
-                }
+                .help("Klicka för att visa snittet · högerklick eller ⌫ tar bort det · dubbelklick byter namn")
+                .tag(Runner.snittRad(v.id))     // ytterst: valbar i listan, så att listans meny och ⌫ når snittet
             }
             if run.snittvyer.isEmpty {
                 Text(run.sectionOn ? "Spara vyn med knappen ovan." : "Slå på snittet (X) och klicka där det ska gå.")
@@ -287,6 +294,20 @@ struct ObjektPanel: View {
     // MARK: Högerklick och dubbelklick (gäller det valda)
 
     @ViewBuilder private func meny(_ valda: Set<String>) -> some View {
+        let snitt = valdaSnitt(valda)
+        if !snitt.isEmpty && snitt.count == valda.count {
+            if snitt.count == 1, let v = snitt.first {
+                Button("Visa snittet") { run.showSection(v) }
+                Button("Byt namn …") { newName = v.namn; renaming = v.id }
+                Divider()
+            }
+            Button(snitt.count > 1 ? "Ta bort \(snitt.count) snitt" : "Ta bort snittet", role: .destructive) { taBortSnitt(valda) }
+        } else {
+            delMeny(valda)
+        }
+    }
+
+    @ViewBuilder private func delMeny(_ valda: Set<String>) -> some View {
         let delar = run.parts.filter { valda.contains($0.id) }
         if valda.count == 1, let p = delar.first {
             Button("Byt namn …") { newName = p.namn; renaming = p.id }
@@ -314,6 +335,7 @@ struct ObjektPanel: View {
     private func dubbelklick(_ valda: Set<String>) {
         guard valda.count == 1, let id = valda.first else { return }
         if let p = run.parts.first(where: { $0.id == id }) { newName = p.namn; renaming = p.id }
+        else if let v = valdaSnitt(valda).first { newName = v.namn; renaming = v.id }
         else { run.request("Valt") }
     }
 
