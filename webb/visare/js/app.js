@@ -10,7 +10,7 @@ import { borjaDra, dra, placeraBlad, synlig } from "./sprang.js";
 import { stralMotModell } from "./stralar.js";
 import { fallUtTillValt, radTand, tradRader, valdRad, valdStig, vaxlaOga } from "./trad.js";
 import { add, dot, hexFarg, len, mul, sub } from "./vektor.js";
-import { lasVyer, SIDOR, sidMatris } from "./vykub.js";
+import { lasSnitt, lasVyer, SIDOR, sidMatris } from "./vykub.js";
 
 const $ = (id) => document.getElementById(id);
 const grov = matchMedia("(pointer: coarse)");
@@ -29,6 +29,8 @@ const S = {
   farger: { bakgrund: [0.9, 0.9, 0.9], accent: [0.12, 0.43, 0.84] },
   fastCache: new Map(),
   vyer: [],          // sparade vyer från appen (paketets "vyer")
+  snittLista: [],    // sparade snitt från appen (paketets "snitt")
+  klipp: null,       // aktivt snittplan [nx, ny, nz, d] eller null
 };
 
 // ---------------------------------------------------------------- start
@@ -51,6 +53,7 @@ async function start() {
     await new Promise((r) => requestAnimationFrame(() => r()));
     S.modell = byggModell(paket);
     S.vyer = lasVyer(paket);
+    S.snittLista = lasSnitt(paket);
     try {
       S.ritare = new Ritare($("duk"));
     } catch {
@@ -148,16 +151,16 @@ function ritaVykub() {
 function byggVyrad() {
   const rad = $("sparadeVyer");
   rad.replaceChildren();
-  rad.hidden = !S.vyer.length;
-  for (const v of S.vyer) {
+  rad.hidden = !S.vyer.length && !S.snittLista.length;
+  for (const v of [...S.vyer, ...S.snittLista]) {
     const b = document.createElement("button");
-    b.className = "vyknapp";
-    b.title = `${v.namn} – sparad vy`;
+    b.className = v.arSnitt ? "vyknapp snittknapp" : "vyknapp";
+    b.title = v.arSnitt ? `${v.namn} – sparat snitt (klicka igen för att ta bort snittet)` : `${v.namn} – sparad vy`;
     b.setAttribute("aria-label", v.namn);
     const namn = document.createElement("span");
     namn.textContent = v.namn;
     b.append(namn);
-    b.addEventListener("click", () => visaVy(v));
+    b.addEventListener("click", () => (v.arSnitt ? visaSnitt(v) : visaVy(v)));
     v.el = b;
     rad.append(b);
   }
@@ -167,19 +170,21 @@ function byggVyrad() {
 function vyLage() {
   const k = S.kamera;
   return { yaw: k.yaw, pitch: k.pitch, dist: k.dist, target: [...k.target], orto: k.orto,
-    dolda: new Set(S.dolda), flytt: new Map(S.flytt), sprangFlytt: new Map(S.sprangFlytt), t: S.t };
+    dolda: new Set(S.dolda), flytt: new Map(S.flytt), sprangFlytt: new Map(S.sprangFlytt), t: S.t, klipp: S.klipp };
 }
 function satVyLage(l) {
   Object.assign(S.kamera, { yaw: l.yaw, pitch: l.pitch, dist: l.dist, target: [...l.target], orto: l.orto });
-  S.dolda = new Set(l.dolda); S.flytt = new Map(l.flytt); S.sprangFlytt = new Map(l.sprangFlytt); S.t = l.t;
+  S.dolda = new Set(l.dolda); S.flytt = new Map(l.flytt); S.sprangFlytt = new Map(l.sprangFlytt); S.t = l.t; S.klipp = l.klipp;
 }
-function vyTillLage(v) {
-  return { ...v.kamera, orto: null, dolda: v.dolda, flytt: v.flytt, sprangFlytt: v.sprangFlytt, t: v.t };
+function vyTillLage(v, nu) {
+  // ett snitt ändrar bara planet (och kameran om den sparades); resten är som nu
+  if (v.arSnitt) return { ...nu, ...(v.kamera || {}), orto: v.kamera ? null : nu.orto, klipp: v.klipp };
+  return { ...v.kamera, orto: null, dolda: v.dolda, flytt: v.flytt, sprangFlytt: v.sprangFlytt, t: v.t, klipp: v.klipp };
 }
 
 /** Miniatyrerna ritas här av visaren själv (appens skärmbilder följer inte med – de kan visa sådant som inte delas). */
 function ritaMiniatyrer() {
-  if (!S.vyer.length) return;
+  if (!S.vyer.length && !S.snittLista.length) return;
   const duk = $("duk");
   const fore = vyLage(), val = S.val, hover = S.hover;
   S.val = null; S.hover = null;
@@ -187,8 +192,8 @@ function ritaMiniatyrer() {
   ut.width = ut.height = sida;
   const g = ut.getContext("2d");
   try {
-    for (const v of S.vyer) {
-      satVyLage(vyTillLage(v));
+    for (const v of [...S.vyer, ...S.snittLista]) {
+      satVyLage(vyTillLage(v, fore));
       ritaNu();
       const s = Math.min(duk.width, duk.height);
       if (!(s > 0)) continue;
@@ -215,9 +220,35 @@ function visaVy(v) {
   k.target = [...v.kamera.target]; k.dist = v.kamera.dist;
   animeraKamera(fran, { target: [...v.kamera.target], dist: v.kamera.dist });
   satSprang(v.t, true);
-  for (const x of S.vyer) x.el?.classList.toggle("vald", x === v);
+  S.klipp = v.klipp;
+  markeraVyknapp(v);
   ritaTrad();
   ortoLapp();
+  begar();
+}
+
+function markeraVyknapp(v) {
+  for (const x of [...S.vyer, ...S.snittLista]) x.el?.classList.toggle("vald", x === v);
+}
+
+/** Ett sparat snitt: planet (och kamerans läge om det sparades). Klick på det aktiva snittet tar bort snittet. */
+function visaSnitt(s) {
+  if (S.klipp && s.el?.classList.contains("vald")) {
+    S.klipp = null;
+    markeraVyknapp(null);
+    begar();
+    return;
+  }
+  S.klipp = s.klipp;
+  if (s.kamera) {
+    const k = S.kamera;
+    const fran = { target: [...k.target], dist: k.dist };
+    k.yaw = s.kamera.yaw; k.pitch = s.kamera.pitch; k.orto = null;
+    k.target = [...s.kamera.target]; k.dist = s.kamera.dist;
+    animeraKamera(fran, { target: [...s.kamera.target], dist: s.kamera.dist });
+    ortoLapp();
+  }
+  markeraVyknapp(s);
   begar();
 }
 
@@ -246,7 +277,7 @@ function ritaNu() {
   S.ritare.rita({
     modell: S.modell, kamera: S.kamera, forskjutning: S.forskjutning, synlig: synligFn, markerade: markerade(),
     valdYta: S.val && S.val.yta != null ? { leaf: S.val.leafId, yta: S.val.yta } : null,
-    bakgrund: S.farger.bakgrund, accent: S.farger.accent,
+    bakgrund: S.farger.bakgrund, accent: S.farger.accent, klipp: S.klipp,
   });
   ritaOverlagg();
   ritaVykub();
@@ -266,7 +297,7 @@ function varldAv(leafId, lokal) { return add(lokal, S.forskjutning.get(leafId) |
 function traff(x, y) {
   const { w, h } = storlek();
   const s = S.kamera.stråle(x, y, w, h);
-  return stralMotModell(S.modell.blad, S.forskjutning, synligFn, s.o, s.d);
+  return stralMotModell(S.modell.blad, S.forskjutning, synligFn, s.o, s.d, Infinity, S.klipp);
 }
 
 /** Skyms punkten (i världen) av något närmare kameran? */
@@ -276,7 +307,7 @@ function skymd(p) {
   const { w, h } = storlek();
   const r = S.kamera.stråle(s[0], s[1], w, h);
   const tp = dot(sub(p, r.o), r.d);
-  const hit = stralMotModell(S.modell.blad, S.forskjutning, synligFn, r.o, r.d, tp);
+  const hit = stralMotModell(S.modell.blad, S.forskjutning, synligFn, r.o, r.d, tp, S.klipp);
   return !!hit && hit.t < tp - Math.max(0.05, S.modell.radie * 0.003);
 }
 

@@ -6,6 +6,10 @@ och mallar ligger i `~/git/worldforge/local/skanna-v2/`. Den vanliga appen, `loc
 tillfällig mapp.
 
 ## Kort
+- **Sparade snitt följer med i delningar:** snitten (cad/snittvyer.json) ligger bredvid de sparade vyerna i webbvisaren,
+  märkta ✂. Klick visar snittet – modellen klipps där och snittytorna fylls snedstreckat, kameran går dit snittet
+  sparades – klick igen tar bort det. En sparad vy som hade ett snitt visar det också. Klick och mätning träffar bara
+  det som är kvar. Gamla delningar får snitten när du trycker Uppdatera.
 - **Toppraden och chatten försvinner inte längre:** när objektlistan var hög och inforutan (med beskrivning) visades blev
   de tillsammans högre än fönstret, och då trycktes toppraden och chattfältet ut. Nu ligger inforutan ovanpå 3D-vyn
   (påverkar inte layouten, rullar om den inte får plats) och listan blir aldrig högre än vyn rymmer.

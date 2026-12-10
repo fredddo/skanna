@@ -16,7 +16,7 @@ import { byggBVH, stralBVH, stralMotModell, triangelTraff } from "../js/stralar.
 import { fastKandidater, fastpunkter, kantKandidater, matFaste, matt, tal, ytInfo } from "../js/matt.js";
 import { Kamera } from "../js/kamera.js";
 import { harledKanter } from "../js/kanter.js";
-import { kameraFranVy, lasVyer, SIDOR, sidMatris } from "../js/vykub.js";
+import { kameraFranVy, klippFranSnitt, lasSnitt, lasVyer, SIDOR, sidMatris } from "../js/vykub.js";
 
 const HAR = dirname(fileURLToPath(import.meta.url));
 const REPO = join(HAR, "..", "..", "..");
@@ -382,6 +382,29 @@ test("strålkastning mot en kub", () => {
   nara(stralMotModell(m.blad, new Map(), () => true, [5, 5, 5], [0, 0, 1]).t, 5);
   nara(stralMotModell(m.blad, new Map(), () => true, [5, 5, 50], [0, 0, -1], 30), null);   // tmax
   sant(leaf.bvh, "BVH byggd");
+});
+
+test("snitt: planet som i appen, strålar bara mot det som är kvar", () => {
+  lika(klippFranSnitt({ axel: 2, lage: 6, tecken: 1 }), [0, 0, 1, 6]);          // z > 6 tas bort
+  lika(klippFranSnitt({ axel: 1, lage: -12.9, tecken: -1 }), [0, -1, 0, 12.9]);  // y < −12,9 tas bort
+  lika(klippFranSnitt({ axel: 3, lage: 1, tecken: 1 }), null);
+  lika(klippFranSnitt(null), null);
+  const sn = lasSnitt({ snitt: [{ id: "a", namn: "Snitt Z", axel: 2, lage: 6, tecken: 1 }, { id: "x", axel: 9 }] });
+  lika(sn.map((x) => [x.id, x.klipp, x.kamera]), [["a", [0, 0, 1, 6], null]]);
+  lika(lasVyer({ vyer: [{ kamera: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 50, 1], mal: [0, 0, 0], snitt: { axel: 0, lage: 2, tecken: -1 } }] })[0].klipp, [-1, 0, 0, -2]);
+  const m = byggModell(paket([del("k", [[[0, 0, 0], [10, 10, 10]]])]));
+  const k = [0, 0, 1, 6];
+  // uppifrån genom snittet: träffen är på snittytan z = 6, inte på botten
+  const h = stralMotModell(m.blad, new Map(), () => true, [5, 5, 100], [0, 0, -1], Infinity, k);
+  nara(h.t, 94); nara(h.varld, [5, 5, 6]); sant(h.snittyta, "snittyta"); lika(h.yta, null);
+  // bredvid kuben: ingen träff; underifrån: bottenytan som vanligt
+  lika(stralMotModell(m.blad, new Map(), () => true, [20, 5, 100], [0, 0, -1], Infinity, k), null);
+  nara(stralMotModell(m.blad, new Map(), () => true, [5, 5, -10], [0, 0, 1], Infinity, k).t, 10);
+  // från sidan ovanför snittet: det bortklippta träffas inte
+  lika(stralMotModell(m.blad, new Map(), () => true, [-50, 5, 8], [1, 0, 0], Infinity, k), null);
+  nara(stralMotModell(m.blad, new Map(), () => true, [-50, 5, 4], [1, 0, 0], Infinity, k).t, 50);
+  // uppåt underifrån inifrån: strålen slutar vid planet
+  lika(stralMotModell(m.blad, new Map(), () => true, [5, 5, 5], [0, 0, 1], Infinity, k), null);
 });
 
 test("BVH ger samma träffar som att pröva alla trianglar", () => {

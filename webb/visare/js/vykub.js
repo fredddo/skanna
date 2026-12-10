@@ -71,6 +71,31 @@ export function lasVyer(paket) {
       dolda: new Set((Array.isArray(v.dolda) ? v.dolda : []).filter((x) => typeof x === "string")),
       flytt: flyttKarta(v.flyttade), sprangFlytt: flyttKarta(v.sprangflyttade),
       t: typeof v.explode === "number" && isFinite(v.explode) ? Math.max(0, Math.min(1, v.explode)) : 0,
+      klipp: klippFranSnitt(v.snitt),
+    });
+  }
+  return ut;
+}
+
+/** Ett snittplan från appen ({axel 0/1/2, lage mm, tecken ±1}) → [nx, ny, nz, d] för ritaren, eller null.
+ *  Samma som appen: normalen = axeln × tecken, och det på normalens sida (dot(n, p) − d > 0) tas bort. */
+export function klippFranSnitt(s) {
+  if (!s || typeof s !== "object" || ![0, 1, 2].includes(s.axel) || typeof s.lage !== "number" || !isFinite(s.lage)) return null;
+  const t = s.tecken < 0 ? -1 : 1;
+  const n = [0, 0, 0];
+  n[s.axel] = t;
+  return [n[0], n[1], n[2], t * s.lage];
+}
+
+/** Paketets sparade snitt → [{id, namn, klipp, kamera | null}]. */
+export function lasSnitt(paket) {
+  const ut = [];
+  for (const s of Array.isArray(paket?.snitt) ? paket.snitt : []) {
+    const klipp = klippFranSnitt(s);
+    if (!klipp) continue;
+    ut.push({
+      id: String(s.id ?? ut.length), namn: typeof s.namn === "string" && s.namn ? s.namn : `Snitt ${ut.length + 1}`,
+      klipp, kamera: kameraFranVy(s), arSnitt: true,
     });
   }
   return ut;

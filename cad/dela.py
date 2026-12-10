@@ -326,7 +326,7 @@ def packa(projekt, med=(), fran=None) -> dict:
         d["dold"] = d["id"] in dolda
     return {"version": 1, "namn": _projektnamn(p), "skapad": lagring.ny_tid(), "enhet": "mm",
             "fran": fran if isinstance(fran, str) and fran.strip() else None, "brevlada": None, "delar": ut,
-            "vyer": _vyer(cad, ids)}
+            "vyer": _vyer(cad, ids), "snitt": _snitt(cad)}
 
 
 MAX_VYER = 40
@@ -344,9 +344,9 @@ def _tal(x, n):
 
 
 def _vyer(cad, ids):
-    """Sparade vyer (cad/vyer.json): kamera, mål, släckta, flyttade och sprängvy – bara för delar som följer med.
-    Miniatyrerna (appens skärmbilder) följer inte med: de kan visa skanning och nätdelar som inte delas. Snitt,
-    fotoläge, färgschema och opacitet följer inte heller med (visaren har dem inte)."""
+    """Sparade vyer (cad/vyer.json): kamera, mål, släckta, flyttade, sprängvy och snitt – bara för delar som följer med.
+    Miniatyrerna (appens skärmbilder) följer inte med: de kan visa skanning och nätdelar som inte delas. Fotoläge,
+    färgschema och opacitet följer inte heller med (visaren har dem inte)."""
     try:
         rad = lagring.las_json(cad / "vyer.json", [])
     except lagring.Trasig:
@@ -370,7 +370,35 @@ def _vyer(cad, ids):
             "dolda": [k for k in v.get("dolda") or [] if med_id(k)],
             "flyttade": flytt(v.get("flyttade")), "sprangflyttade": flytt(v.get("sprangflyttade")),
             "explode": min(1.0, max(0.0, float(explode))) if isinstance(explode, (int, float)) and math.isfinite(explode) else 0.0,
+            "snitt": _plan(v.get("snitt")),
         })
+    return ut
+
+
+def _plan(s):
+    """Ett snittplan ur appen (axel 0/1/2, läge i mm, tecken: den sida normalen pekar mot klipps bort), annars None."""
+    if not isinstance(s, dict):
+        return None
+    axel, lage, tecken = s.get("axel"), s.get("lage"), s.get("tecken")
+    if axel not in (0, 1, 2) or not isinstance(lage, (int, float)) or not math.isfinite(lage) \
+            or not isinstance(tecken, (int, float)):
+        return None
+    return {"axel": axel, "lage": float(lage), "tecken": -1 if tecken < 0 else 1}
+
+
+def _snitt(cad):
+    """Sparade snitt (cad/snittvyer.json): planet, namnet och kamerans läge (om det sparades)."""
+    try:
+        rad = lagring.las_json(cad / "snittvyer.json", [])
+    except lagring.Trasig:
+        return []
+    ut = []
+    for v in rad[:MAX_VYER] if isinstance(rad, list) else []:
+        p = _plan(v) if isinstance(v, dict) else None
+        if not p:
+            continue
+        ut.append({"id": str(v.get("id") or len(ut)), "namn": str(v.get("namn") or f"Snitt {len(ut) + 1}")[:80], **p,
+                   "kamera": _tal(v.get("kamera"), 16), "mal": _tal(v.get("mal"), 3)})
     return ut
 
 

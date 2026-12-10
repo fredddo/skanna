@@ -18,10 +18,22 @@ in vec3 vNor; in vec3 vPos; flat in float vYta;
 uniform vec3 uFarg, uKam, uBak, uLjus, uAccent;
 uniform int uOrto;
 uniform float uMarkerad, uValdYta, uAlfa;
+uniform vec4 uKlipp; uniform int uKlippPa;
 out vec4 ut;
 void main() {
   vec3 n = normalize(vNor);
   vec3 v = uOrto == 1 ? uBak : normalize(uKam - vPos);
+  if (uKlippPa == 1) {
+    // snitt: det som ligger på normalens sida av planet tas bort. Ser man insidan av en kropp genom snittet
+    // (ytans normal pekar bort från kameran) ritas den som snittyta: delens färg, mörkare, snedstreckad.
+    if (dot(uKlipp.xyz, vPos) - uKlipp.w > 0.0) discard;
+    if (dot(n, v) < 0.0) {
+      float streck = step(0.5, fract((gl_FragCoord.x + gl_FragCoord.y) / 7.0));
+      vec3 c0 = uFarg * 0.55;
+      ut = vec4(mix(c0, c0 * 0.62, streck), uAlfa);
+      return;
+    }
+  }
   if (dot(n, v) < 0.0) n = -n;
   float d = max(dot(n, uLjus), 0.0);
   float fyll = max(dot(n, v), 0.0);
@@ -38,13 +50,19 @@ void main() {
 const VS_LINJE = `#version 300 es
 in vec3 aPos;
 uniform mat4 uVP; uniform vec3 uOff;
-void main() { gl_Position = uVP * vec4(aPos + uOff, 1.0); }`;
+out vec3 vPos;
+void main() { vPos = aPos + uOff; gl_Position = uVP * vec4(vPos, 1.0); }`;
 
 const FS_LINJE = `#version 300 es
 precision highp float;
+in vec3 vPos;
 uniform vec4 uFarg;
+uniform vec4 uKlipp; uniform int uKlippPa;
 out vec4 ut;
-void main() { ut = uFarg; }`;
+void main() {
+  if (uKlippPa == 1 && dot(uKlipp.xyz, vPos) - uKlipp.w > 0.0) discard;
+  ut = uFarg;
+}`;
 
 function kompilera(gl, typ, kod) {
   const s = gl.createShader(typ);
@@ -128,7 +146,8 @@ export class Ritare {
 
   /**
    * opt: {modell, kamera, forskjutning: Map, synlig(leaf), markerade: Set(leafId), valdYta: {leaf, yta} | null,
-   *       bakgrund: [r,g,b], accent: [r,g,b], kantAlfa}
+   *       bakgrund: [r,g,b], accent: [r,g,b], kantAlfa,
+   *       klipp: [nx, ny, nz, d] | null – snitt: allt med dot(n, p) − d > 0 tas bort, insidan ritas som snittyta}
    */
   rita(opt) {
     const gl = this.gl;
@@ -151,6 +170,9 @@ export class Ritare {
     gl.uniform3fv(Y.u.uAccent, opt.accent);
     gl.uniform1i(Y.u.uOrto, opt.kamera.orto ? 1 : 0);
     gl.uniform1f(Y.u.uAlfa, 1);
+    const klipp = opt.klipp || [0, 0, 0, 0];
+    gl.uniform4fv(Y.u.uKlipp, klipp);
+    gl.uniform1i(Y.u.uKlippPa, opt.klipp ? 1 : 0);
     gl.enable(gl.POLYGON_OFFSET_FILL);
     gl.polygonOffset(1, 1);
     for (const leaf of synliga) {
@@ -169,6 +191,8 @@ export class Ritare {
     const L = this.linje;
     gl.useProgram(L.p);
     gl.uniformMatrix4fv(L.u.uVP, false, vp);
+    gl.uniform4fv(L.u.uKlipp, klipp);
+    gl.uniform1i(L.u.uKlippPa, opt.klipp ? 1 : 0);
     for (const leaf of synliga) {
       const b = this.buffrar.get(leaf.id);
       if (!b || !b.lvao) continue;

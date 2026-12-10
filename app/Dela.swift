@@ -370,7 +370,7 @@ struct DelaVy: View {
                 Text("CAD-delarna (\(run.cadDelar.count)): " + (run.cadDelar.isEmpty ? "inga" : run.cadDelar.map(\.namn).joined(separator: ", ")))
                     .fixedSize(horizontal: false, vertical: true)
             }
-            .tips("Delarnas ytor, färger och namn, vilka som är släckta och de sparade vyerna (kamera och läge, inte miniatyrerna). Inga skript, mått, chatt, foton eller sökvägar.")
+            .tips("Delarnas ytor, färger och namn, vilka som är släckta och de sparade vyerna och snitten (kamera, läge och snittplan, inte miniatyrerna). Inga skript, mått, chatt, foton eller sökvägar.")
             if run.model != nil { kryss("skanning", "Skanningen (råa skanningsnätet)") }
             ForEach(run.natdelar) { p in kryss(p.id, "\(p.namn) (nät, \((p.fil as NSString).pathExtension.uppercased()))") }
             Label("Skanningsdata lämnar aldrig datorn om du inte kryssar i den här.", systemImage: "lock.fill")

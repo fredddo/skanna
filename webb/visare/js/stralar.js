@@ -115,7 +115,41 @@ export function stralBVH(bvh, o, d, tmax = Infinity) {
  * Stråle mot alla synliga blad. forskjutning: Map(leafId → [x,y,z]); synligFn(leaf) → bool.
  * Ger {leaf, t, tri, yta, varld: [x,y,z], lokal: [x,y,z] (modellens koordinater utan förskjutning)} eller null.
  */
-export function stralMotModell(blad, forskjutning, synligFn, o, d, tmax = Infinity) {
+/** Träffades triangeln inifrån (dess normal pekar åt samma håll som strålen)? Nätets ytor är vända utåt. */
+function inifran(h, d) {
+  const p = h.leaf.nat.pos, i = h.leaf.nat.idx, k = 3 * h.tri;
+  const a = [p[i[k] * 3], p[i[k] * 3 + 1], p[i[k] * 3 + 2]];
+  const u = [p[i[k + 1] * 3] - a[0], p[i[k + 1] * 3 + 1] - a[1], p[i[k + 1] * 3 + 2] - a[2]];
+  const v = [p[i[k + 2] * 3] - a[0], p[i[k + 2] * 3 + 1] - a[1], p[i[k + 2] * 3 + 2] - a[2]];
+  const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+  return n[0] * d[0] + n[1] * d[1] + n[2] * d[2] > 0;
+}
+
+export function stralMotModell(blad, forskjutning, synligFn, o, d, tmax = Infinity, klipp = null) {
+  // snitt: bara den del av strålen som ligger på den kvarvarande sidan (dot(n, p) − w ≤ 0) kan träffa
+  let t0 = 0;
+  if (klipp) {
+    const s0 = klipp[0] * o[0] + klipp[1] * o[1] + klipp[2] * o[2] - klipp[3];
+    const ds = klipp[0] * d[0] + klipp[1] * d[1] + klipp[2] * d[2];
+    if (s0 > 0) {
+      if (ds >= 0) return null;                     // börjar i det bortklippta och går bort från planet
+      t0 = -s0 / ds;
+    } else if (ds > 0) {
+      tmax = Math.min(tmax, -s0 / ds);
+    }
+    if (t0 > 0) {
+      const p0 = [o[0] + d[0] * t0, o[1] + d[1] * t0, o[2] + d[2] * t0];
+      const h = stralMotModell(blad, forskjutning, synligFn, p0, d, tmax - t0);
+      if (!h) return null;
+      if (inifran(h, d)) {
+        // strålen kom in i en kropp genom snittet: träffen är på snittytan (som ritas fylld), inte på bortre väggen
+        const f = forskjutning.get(h.leaf.id) || [0, 0, 0];
+        return { ...h, t: t0, yta: null, snittyta: true, varld: p0, lokal: [p0[0] - f[0], p0[1] - f[1], p0[2] - f[2]] };
+      }
+      h.t += t0;
+      return h;
+    }
+  }
   let bast = null;
   for (const leaf of blad) {
     if (!synligFn(leaf) || !leaf.nat.idx.length) continue;

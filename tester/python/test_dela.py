@@ -189,11 +189,26 @@ class Paket(unittest.TestCase):
         self.assertEqual((v["id"], v["namn"], v["kamera"], v["mal"], v["explode"]), ("vy-1", "Snett", kam, [0, 0, 0], 0.5))
         self.assertEqual(v["dolda"], ["lock", "lada#1"])                # nätdel som inte delas och borttagen del följer inte med
         self.assertEqual(v["flyttade"], {"lada": [1, 2, 3], "lada\x1fgrupp": [0, 0, 1]})
-        self.assertFalse({"foto", "snitt", "opacitet", "fargschema", "bild"} & set(v))
+        self.assertFalse({"foto", "opacitet", "fargschema", "bild"} & set(v))
+        self.assertEqual(v["snitt"], {"axel": 0, "lage": 1.0, "tecken": 1})   # bara planet, inte namn/id
         self.assertNotIn("hemlig", json.dumps(pk))
         self.assertIn("overdel", dela.packa(self.p, med=["overdel"])["vyer"][0]["dolda"])
         (self.p / "cad" / "vyer.json").write_text("{trasig")
         self.assertEqual(dela.packa(self.p)["vyer"], [])
+
+    def test_sparade_snitt_foljer_med(self):
+        kam = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 10, 20, 300, 1]
+        lagring.skriv_json(self.p / "cad" / "snittvyer.json", [
+            {"id": "t1", "namn": "Snitt Y = −12,9", "axel": 1, "lage": -12.9, "tecken": -1, "kamera": kam, "mal": [1, 2, 3]},
+            {"id": "t2", "namn": "Utan kamera", "axel": 2, "lage": 4, "tecken": 1},
+            {"id": "trasig", "axel": 5, "lage": 1, "tecken": 1}, "skräp"])
+        sn = dela.packa(self.p)["snitt"]
+        self.assertEqual([x["id"] for x in sn], ["t1", "t2"])
+        self.assertEqual((sn[0]["namn"], sn[0]["axel"], sn[0]["lage"], sn[0]["tecken"], sn[0]["kamera"], sn[0]["mal"]),
+                         ("Snitt Y = −12,9", 1, -12.9, -1, kam, [1, 2, 3]))
+        self.assertIsNone(sn[1]["kamera"])
+        (self.p / "cad" / "snittvyer.json").write_text("{trasig")
+        self.assertEqual(dela.packa(self.p)["snitt"], [])
 
     def test_inga_sokvagar_i_paketet(self):
         pk = dela.packa(self.p, med=["overdel", "skanning"])
