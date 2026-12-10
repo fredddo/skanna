@@ -6,6 +6,11 @@ och mallar ligger i `~/git/worldforge/local/skanna-v2/`. Den vanliga appen, `loc
 tillfällig mapp.
 
 ## Kort
+- **Diktering i chatten tappar inte längre det du sagt:** efter en paus började taligenkänningen om med bara de nya
+  orden, och fältet visade då bara dem – det du sagt före pausen försvann. Ibland avslutades tolkningen också helt
+  efter en paus (eller tystnad) fast mellanslag hölls kvar. Nu sparas varje avsnitt och nästa läggs efter, och så
+  länge du håller mellanslag (eller mikrofonen är på) lyssnar den vidare på samma inspelning. En tolkning som kommer
+  efter att du skickat fyller inte fältet igen.
 - **Beskrivningen i infoboxen, redigerbar:** när en del är vald visar appens infobox hela delens beskrivning i en ruta
   som scrollar, och du kan skriva om den (Spara / Ångra, ⌘↩ sparar). Din text sparas i `cad/objekt.json` som dina
   egna namn, skrivs inte över när Claude bygger om delen, följer med i delningar, och Claude får veta ändringen.

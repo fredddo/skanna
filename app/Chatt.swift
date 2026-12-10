@@ -834,6 +834,7 @@ struct ChattSkrivfalt: View {
     }
 
     private func send(_ anchor: (point: Runner.PickPoint, kant: Int?, text: String)?) {
+        dikt.slapp()      // en tolkning som kommer efter att texten skickats får inte fylla fältet igen
         let hadDrawing = run.ritning != nil
         run.chatSend(thread: nil, text: draft, attachment: attachment, anchor: hadDrawing ? nil : anchor)
         if hadDrawing { draft = ""; attachment = nil; return }

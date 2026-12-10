@@ -106,6 +106,33 @@ enum Scenarier {
             .gor { run.markera([]) }, .vanta(0.3),
         ]),
 
+        s("Diktering: ett nytt avsnitt efter en paus läggs till, inget tolkat försvinner", [.gor {
+            kolla(!Diktering.arNyttAvsnitt(fore: "hej jag vill", nu: "Hej jag vill ha en låda"), "en längre tolkning är samma avsnitt")
+            kolla(!Diktering.arNyttAvsnitt(fore: "Hej jag vill ha en låda", nu: "Hej, jag vill ha en låda."), "skiljetecken ändrar inget")
+            kolla(!Diktering.arNyttAvsnitt(fore: "Hej jag vill ha en låda", nu: "Hej jag vill ha lådan"), "en rättning av sista ordet är samma avsnitt")
+            kolla(Diktering.arNyttAvsnitt(fore: "Hej jag vill ha en låda", nu: "som är röd"), "kortare och nytt första ord = nytt avsnitt")
+            kolla(Diktering.arNyttAvsnitt(fore: "och sen vill jag ha en låda med lock", nu: "och lock"), "krympt till hälften = nytt avsnitt")
+            kolla(Diktering.foga("Hej.", " som är röd ") == "Hej. som är röd" && Diktering.foga("", "a") == "a", "foga")
+            let d = Diktering()
+            var ut = ""
+            d.starta { ut = $0 }                 // SKANNA_INGEN_MIK: ingen mikrofon, bara logiken
+            let g = d.generation
+            d.tolkat(gen: g, text: "Hej jag vill", klar: false, fel: false)
+            d.tolkat(gen: g, text: "Hej jag vill ha en låda", klar: false, fel: false)
+            d.tolkat(gen: g, text: "som är röd", klar: false, fel: false)
+            kolla(ut == "Hej jag vill ha en låda som är röd", "texten före pausen ska vara kvar: \(ut)")
+            d.tolkat(gen: g, text: "som är röd och har lock", klar: false, fel: false)
+            d.tolkat(gen: g - 1, text: "gammalt", klar: true, fel: false)
+            kolla(ut == "Hej jag vill ha en låda som är röd och har lock", "svar från en gammal tolkning ska inte räknas: \(ut)")
+            d.stoppa()
+            d.tolkat(gen: g, text: "som är röd och har lock.", klar: true, fel: false)
+            kolla(ut == "Hej jag vill ha en låda som är röd och har lock.", "det sista svaret efter släpp ska med: \(ut)")
+            kolla(!d.lyssnar, "inspelningen ska vara slut")
+            d.slapp()
+            d.tolkat(gen: g, text: "efter skickat", klar: true, fel: false)
+            kolla(ut == "Hej jag vill ha en låda som är röd och har lock.", "efter att texten skickats ska inget fylla fältet igen")
+        }]),
+
         s("Öppna projekt", [.gor {
             kolla(Set(run.parts.map(\.id)) == ["lada", "lock", "insats", "fotter"], "delarna: \(run.parts.map(\.id))")
             kolla(run.parts.first { $0.id == "insats" }?.foralder == "lada", "insats ska ha föräldern lada")
