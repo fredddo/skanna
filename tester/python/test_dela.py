@@ -330,6 +330,16 @@ class Paket(unittest.TestCase):
         with self.assertRaises(dela.DelaFel):
             dela.las_svarslank(r["lank"])
 
+    def test_cli_id_som_borjar_med_streck(self):
+        # id:t är slumpat base64url; börjar det med "-" ska det ändå tas som id, inte som en flagga
+        import contextlib
+        import io
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            try:
+                dela.main(["--aterkalla", "-finnsInte", str(self.p)])
+            except SystemExit as e:
+                self.fail(f"argparse tog id:t för en flagga ({e})")
+
     def test_cli(self):
         import contextlib
         import io

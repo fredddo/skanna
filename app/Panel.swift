@@ -10,12 +10,14 @@ struct ObjektPanel: View {
     var hide: () -> Void
     /// Listans högsta höjd (dras i panelens underkant, sparas). Kortare innehåll ger en lägre panel.
     @Binding var listHojd: Double
+    /// Högsta höjd listan får ta i 3D-vyn just nu (annars trycker panelen ut toppraden och chatten ur fönstret).
+    var maxHojd: CGFloat = .infinity
     @AppStorage("shading") private var scanStyle = 1
     @AppStorage("skanningOppen") private var scanOpen = true
     @State private var dropTarget: String?
     @State private var innehall: CGFloat = 0
 
-    private var synlig: CGFloat { innehall > 0 ? min(CGFloat(listHojd), innehall) : CGFloat(listHojd) }
+    private var synlig: CGFloat { max(60, min(innehall > 0 ? min(CGFloat(listHojd), innehall) : CGFloat(listHojd), maxHojd)) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {

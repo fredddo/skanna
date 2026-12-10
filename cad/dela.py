@@ -731,7 +731,12 @@ def main(argv=None):
     ap.add_argument("--ta-emot", metavar="LÄNK")
     ap.add_argument("--hamta", action="store_true", help="hämta kommentarer från brevlådan")
     ap.add_argument("--publicera", action="store_true", help="git add/commit/push i delat-mappen")
-    a = ap.parse_args(argv)
+    # en delnings id är slumpad base64url och kan börja med "-" – argparse tar det annars för en flagga
+    argv = list(sys.argv[1:] if argv is None else argv)
+    for i, x in enumerate(argv[:-1]):
+        if x in ("--aterkalla", "--uppdatera") and argv[i + 1].startswith("-"):
+            argv[i:i + 2] = [f"{x}={argv[i + 1]}", ""]
+    a = ap.parse_args([x for x in argv if x != ""])
     try:
         if a.publicera:
             print(publicera(a.mapp))

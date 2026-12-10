@@ -119,7 +119,9 @@ struct Workspace: View {
                 if !run.dolPaneler {
                     HStack(alignment: .top) {
                         if showTree {
-                            ObjektPanel(run: run, hide: { withAnimation { showTree = false } }, listHojd: $objektHojd)
+                            // listan får aldrig bli högre än vyn (verktygsraden ~40, panelens rubrik/knappar ~90, marginaler)
+                            ObjektPanel(run: run, hide: { withAnimation { showTree = false } }, listHojd: $objektHojd,
+                                        maxHojd: canvasStorlek.height > 0 ? canvasStorlek.height - 160 : .infinity)
                                 .frame(width: CGFloat(objektBredd))
                                 .overlay(alignment: .trailing) { BreddHandtag(bredd: $objektBredd) }
                                 .transition(.move(edge: .leading).combined(with: .opacity))
@@ -141,12 +143,6 @@ struct Workspace: View {
                     }
                 }
                 Spacer(minLength: 0)
-                if !run.dolPaneler {
-                    HStack(alignment: .bottom) {
-                        Inspector(run: run, yta: canvasStorlek, toChat: { rightTab = 0 })
-                        Spacer()
-                    }
-                }
             }
             .padding(10)
             if run.output != nil && (run.model != nil || !run.parts.isEmpty) {
@@ -175,6 +171,12 @@ struct Workspace: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // inforutan ligger ovanpå vyn och påverkar inte layouten: hur hög den än blir kan den inte trycka ut
+        // toppraden eller chatten ur fönstret
+        .overlay(alignment: .bottomLeading) {
+            if !run.dolPaneler { Inspector(run: run, yta: canvasStorlek, toChat: { rightTab = 0 }).padding(10) }
+        }
+        .clipped()
         .onGeometryChange(for: CGSize.self, of: { $0.size }) { canvasStorlek = $0 }
     }
 
@@ -514,6 +516,7 @@ struct Inspector: View {
     @AppStorage("infoFlyttY") private var flyttY = 0.0
     @State private var dras = CGSize.zero
     @State private var kortStorlek = CGSize(width: 290, height: 120)
+    @State private var innehallHojd: CGFloat = 0
     @State private var filletText = "1"
     @State private var fasText = "0,5"
 
@@ -545,9 +548,16 @@ struct Inspector: View {
     }
 
     private func card<C: View>(@ViewBuilder _ c: () -> C) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        let tak = yta.height > 0 ? max(120, yta.height - 20 - 30) : .infinity   // 30 = greppet och marginaler
+        return VStack(alignment: .leading, spacing: 6) {
             grepp
-            c()
+            ScrollView(.vertical) {
+                VStack(alignment: .leading, spacing: 6, content: c)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { innehallHojd = $0 }
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .frame(height: min(innehallHojd > 0 ? innehallHojd : 200, tak))
         }
             .padding(10).padding(.top, -4)
             .frame(width: 290, alignment: .leading)

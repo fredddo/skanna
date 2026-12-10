@@ -6,6 +6,9 @@ och mallar ligger i `~/git/worldforge/local/skanna-v2/`. Den vanliga appen, `loc
 tillfällig mapp.
 
 ## Kort
+- **Toppraden och chatten försvinner inte längre:** när objektlistan var hög och inforutan (med beskrivning) visades blev
+  de tillsammans högre än fönstret, och då trycktes toppraden och chattfältet ut. Nu ligger inforutan ovanpå 3D-vyn
+  (påverkar inte layouten, rullar om den inte får plats) och listan blir aldrig högre än vyn rymmer.
 - **Utfällda objekt syns som en grupp i objektlistan:** ett utfällt objekt och allt under det får en gemensam
   bottenplatta med en linje längs vänsterkanten (en linje till per nivå inuti), så att det syns var nästa objekt börjar.
 - **Inforutan går att flytta:** dra i greppet överst (eller i rubriken) och släpp den där du vill ha den – den stannar
