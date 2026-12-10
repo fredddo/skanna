@@ -270,6 +270,7 @@ def packa(projekt, med=(), fran=None) -> dict:
     borttagna = set(x for x in obj.get("borttagna") or [] if isinstance(x, str))
     egna = {k: v for k, v in (obj.get("namn") or {}).items() if isinstance(v, str) and v.strip()}
     egna_besk = {k: v for k, v in (obj.get("beskrivningar") or {}).items() if isinstance(v, str) and v.strip()}
+    egna_forald = {k: v for k, v in (obj.get("foraldrar") or {}).items() if isinstance(v, str)}   # "" = översta nivån
     ordning = [x for x in obj.get("ordning") or [] if isinstance(x, str)]
 
     kanda = {d["id"] for d in poster} | {"skanning"}
@@ -284,7 +285,8 @@ def packa(projekt, med=(), fran=None) -> dict:
         fil = d.get("fil") if isinstance(d.get("fil"), str) else ""
         ext = Path(fil).suffix.lower()
         post = {"id": d["id"], "namn": d.get("namn") or d["id"], "farg": d.get("farg"),
-                "foralder": d.get("foralder") or None, "roll": d.get("roll") or "del"}
+                "foralder": (egna_forald[d["id"]] if d["id"] in egna_forald else d.get("foralder")) or None,
+                "roll": d.get("roll") or "del"}
         besk = egna_besk.get(d["id"]) or d.get("beskrivning")   # användarens text (appens infobox) går före Claudes
         if isinstance(besk, str) and besk:
             post["beskrivning"] = besk

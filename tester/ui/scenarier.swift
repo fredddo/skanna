@@ -164,6 +164,30 @@ enum Scenarier {
             .gor { run.partOpacity = [:]; run.markera([]) }, .vanta(0.3),
         ]),
 
+        s("Flytta ut en del ur sin förälder i objektträdet, och in igen", [
+            .gor {
+                let f = { (id: String) in run.parts.first { $0.id == id }?.foralder }
+                kolla(f("insats") == "lada", "insatsen ligger under lådan från början")
+                run.flyttaIOTrad(["insats"], under: nil)
+                kolla(f("insats") == nil, "insatsen ska ligga på översta nivån: \(f("insats") ?? "-")")
+                kolla(run.loadObjektVisning().foraldrar?["insats"] == "", "placeringen ska sparas i objekt.json")
+                run.reloadCad()
+            }, .vanta(0.8), .gor {
+                let f = { (id: String) in run.parts.first { $0.id == id }?.foralder }
+                kolla(f("insats") == nil, "placeringen ska klara att delarna läses om")
+                run.flyttaIOTrad(["insats"], under: "lada")
+                kolla(f("insats") == "lada" && run.egnaForaldrar.isEmpty, "tillbaka under lådan = ingen egen placering kvar")
+                run.flyttaIOTrad(["lada"], under: "insats")
+                kolla(f("lada") == nil, "en del kan inte läggas under sin egen barndel")
+                run.flyttaIOTrad(["lock"], under: "lada")
+                kolla(f("lock") == "lada", "Lägg under: locket ska hamna under lådan")
+                run.movePart("lock", to: "fotter")                        // dra locket till en rad på översta nivån
+                kolla(f("lock") == nil, "att dra en del till en rad på översta nivån ska flytta ut den dit")
+                kolla(run.egnaForaldrar.isEmpty, "inga egna placeringar ska vara kvar: \(run.egnaForaldrar)")
+            },
+            .gor { run.egnaForaldrar = [:]; run.saveObjektVisning(); run.reloadCad() }, .vanta(0.6),
+        ]),
+
         s("Öppna projekt", [.gor {
             kolla(Set(run.parts.map(\.id)) == ["lada", "lock", "insats", "fotter"], "delarna: \(run.parts.map(\.id))")
             kolla(run.parts.first { $0.id == "insats" }?.foralder == "lada", "insats ska ha föräldern lada")

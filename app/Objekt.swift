@@ -8,6 +8,7 @@ struct ObjektVisning: Codable {
     var namn: [String: String] = [:]
     var borttagna: [String]? = nil        // raderade delar (Radera i objektträdet): visas inte, skrivs inte ut
     var beskrivningar: [String: String]? = nil   // användarens beskrivning av delar (infoboxen), går före Claudes
+    var foraldrar: [String: String]? = nil       // användarens placering i trädet: del → förälder ("" = översta nivån)
 }
 
 extension Runner {
@@ -21,7 +22,8 @@ extension Runner {
         guard let u = objektURL, FileManager.default.fileExists(atPath: u.deletingLastPathComponent().path) else { return }
         let v = ObjektVisning(dolda: hidden.sorted(), ordning: objektOrdning, namn: egnaNamn,
                               borttagna: borttagna.isEmpty ? nil : borttagna.sorted(),
-                              beskrivningar: egnaBeskrivningar.isEmpty ? nil : egnaBeskrivningar)
+                              beskrivningar: egnaBeskrivningar.isEmpty ? nil : egnaBeskrivningar,
+                              foraldrar: egnaForaldrar.isEmpty ? nil : egnaForaldrar)
         let enc = JSONEncoder(); enc.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         if let d = try? enc.encode(v), d != (try? Data(contentsOf: u)) { try? d.write(to: u, options: .atomic) }
     }
@@ -29,8 +31,21 @@ extension Runner {
     /// Delarna med användarens namn och i användarens ordning (nya delar sist, i Claudes ordning).
     func applyObjekt(_ list: [PartInfo]) -> [PartInfo] {
         let rank = Dictionary(objektOrdning.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
+        let ids = Set(list.map(\.id))
+        // användarens placering: bara om föräldern finns och det inte blir en ring (a under b under a)
+        let claude = { (p: PartInfo) -> String? in p.claudeForalder.map { $0.isEmpty ? nil : $0 } ?? p.foralder }
+        var forald = Dictionary(list.map { ($0.id, claude($0)) }, uniquingKeysWith: { a, _ in a })
+        for (id, f) in egnaForaldrar where ids.contains(id) {
+            let ny: String? = f.isEmpty ? nil : f
+            if let ny, !ids.contains(ny) { continue }
+            let fore = forald[id] ?? nil
+            forald[id] = ny
+            if Runner.arRing(id, forald) { forald[id] = fore }
+        }
         return list.filter { !borttagna.contains($0.id) }.enumerated().map { (i, p) -> (Int, PartInfo) in
             var q = p
+            q.claudeForalder = claude(p) ?? ""
+            q.foralder = forald[p.id] ?? nil
             if let n = egnaNamn[p.id], !n.isEmpty { q.namn = n }
             q.claudeBeskrivning = p.beskrivning
             if let b = egnaBeskrivningar[p.id], !b.isEmpty { q.beskrivning = b }
@@ -91,9 +106,52 @@ extension Runner {
         send(questionID: "parameter", question: "Radera", text: "Användaren raderade delen \(p.namn) (\(id))\(barn.isEmpty ? "" : " med \(barn.joined(separator: ", "))") i appen.\(skriptText)", attachment: nil)
     }
 
+    /// Sant om delen via sina föräldrar hamnar under sig själv.
+    static func arRing(_ id: String, _ forald: [String: String?]) -> Bool {
+        var sett: Set<String> = [id], f = forald[id] ?? nil
+        while let x = f { if sett.contains(x) { return true }; sett.insert(x); f = forald[x] ?? nil }
+        return false
+    }
+
+    /// Flytta delar till en annan plats i objektträdet: under `forald`, eller till översta nivån (nil). Sparas i
+    /// cad/objekt.json ("foraldrar") och skrivs inte över när Claude bygger om. Går att ångra (⌘Z).
+    func flyttaIOTrad(_ valda: [String], under forald: String?) {
+        let ids = Set(parts.map(\.id))
+        var nu = Dictionary(parts.map { ($0.id, $0.foralder) }, uniquingKeysWith: { a, _ in a })
+        var flyttade: [PartInfo] = []
+        for id in valda where ids.contains(id) && id != forald {
+            guard let p = parts.first(where: { $0.id == id }), p.foralder != forald else { continue }
+            let fore = nu[id] ?? nil
+            nu[id] = forald
+            if Runner.arRing(id, nu) { nu[id] = fore; continue }
+            flyttade.append(p)
+        }
+        guard !flyttade.isEmpty else { return }
+        noteChange("Flytta i objektträdet", immediate: true)
+        for p in flyttade {
+            // samma som i delar.json = ingen egen placering
+            if (forald ?? "") == (p.claudeForalder ?? "") { egnaForaldrar[p.id] = nil } else { egnaForaldrar[p.id] = forald ?? "" }
+        }
+        let var_ = forald.flatMap { f in parts.first { $0.id == f }?.namn }
+        let namn = flyttade.map(\.namn).joined(separator: ", ")
+        historikNotera(var_.map { "Lade \(namn) under \(String($0))" } ?? "Flyttade ut \(namn) till översta nivån")
+        saveObjektVisning()
+        parts = applyObjekt(parts)
+        if let f = forald { utfallda.insert(f) }
+        send(questionID: "parameter", question: "Objektträdet",
+             text: "Användaren flyttade \(flyttade.map { "\($0.namn) (\($0.id))" }.joined(separator: ", ")) i objektträdet "
+                + (forald.map { "till under \($0)" } ?? "ut till översta nivån") + " (sparas i cad/objekt.json \"foraldrar\", går före foralder i delar.json).",
+             attachment: nil)
+    }
+
     /// Dra-och-släpp i objektträdet: lägg `id` där `target` ligger (före om man drar uppåt, efter om man drar nedåt).
+    /// Ligger target på en annan nivå (t.ex. en del på översta nivån och id under en annan del) flyttas id dit.
     func movePart(_ id: String, to target: String) {
         guard id != target else { return }
+        if let t = parts.first(where: { $0.id == target }), let p = parts.first(where: { $0.id == id }), t.foralder != p.foralder {
+            flyttaIOTrad([id], under: t.foralder)
+            guard parts.first(where: { $0.id == id })?.foralder == t.foralder else { return }   // gick inte (ring)
+        }
         var order = parts.map(\.id)
         guard let from = order.firstIndex(of: id), let to = order.firstIndex(of: target) else { return }
         order.remove(at: from)

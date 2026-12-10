@@ -280,9 +280,12 @@ som du ändrar när användaren ber om det ("gör locket i PETG-CF med 4 väggar
   skrivs inte ut), och gör delens del-skript (fältet `skript` i delar.json, som `prj.del_` skriver) bara den delen tas
   skriptet bort. Du får ett meddelande; ligger skriptet kvar (det gör fler delar) – ta bort delen ur skriptet om användaren
   vill, och låt `borttagna` vara. Ta inte tillbaka en raderad del utan att användaren ber om det.
-- **Objektträdet:** `cad/objekt.json` (`dolda`, `ordning`, `namn`) är användarens: släckta lager, ordning och egna namn
-  på delar. Appen visar och exporterar delarna med de namnen (också i Bambu Studio). Byter användaren namn kommer en rad i
-  loggen ("Bytte namn på delen …") – använd det namnet när du pratar om delen. Ändra inte filen själv.
+- **Objektträdet:** `cad/objekt.json` (`dolda`, `ordning`, `namn`, `beskrivningar`, `foraldrar`) är användarens: släckta
+  lager, ordning, egna namn och beskrivningar på delar, och var en del ligger i trädet (`foraldrar`: del → förälder, `""` =
+  översta nivån; går före `foralder` i delar.json). Appen visar och exporterar delarna med de namnen (också i Bambu
+  Studio). Byter användaren namn kommer en rad i loggen ("Bytte namn på delen …") – använd det namnet när du pratar om
+  delen. Flyttar användaren en del i trädet får du ett meddelande; skriv gärna om `foralder=` i skriptet så att det
+  stämmer, men ändra inte objekt.json själv.
 - **Färger** sätts av appen (färgschema per projekt); `farg` i `delar.json` används bara med schemat "Delarnas egna färger".
 
 ## Historik i git (appen committar, inte du)

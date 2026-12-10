@@ -169,6 +169,7 @@ struct PartInfo: Decodable, Identifiable, Hashable {
     var claudeBeskrivning: String? = nil   // Claudes text ur delar.json (sätts av applyObjekt)
     var bambu: BambuDict? = nil   // del-skriptets Bambu-inställningar (prj.del_(…, bambu={…})); cad/utskrift.json går före
     var skript: String? = nil     // del-skriptet i cad/skript/ som gjorde delen (Radera tar bort det om det bara gör den)
+    var claudeForalder: String? = nil   // föräldern i delar.json, "" = ingen (sätts av applyObjekt; foralder kan vara användarens)
     var foralder: String? = nil   // delen visas under den här delen i objektträdet (t.ex. cellbädden under distansringen,
                                   // som skrivs ut ihop med den: barnet har då ingen egen export)
 }

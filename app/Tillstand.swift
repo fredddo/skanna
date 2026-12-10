@@ -66,6 +66,7 @@ final class Runner: ObservableObject {
     @Published var borttagna: Set<String> = []          // raderade delar (cad/objekt.json)
     @Published var egnaNamn: [String: String] = [:]      // användarens namn på delar (cad/objekt.json)
     @Published var egnaBeskrivningar: [String: String] = [:]   // användarens beskrivningar av delar (cad/objekt.json)
+    @Published var egnaForaldrar: [String: String] = [:]       // användarens placering i objektträdet (cad/objekt.json)
     static let panelerByts = Notification.Name("skanna.panelerByts")
     @Published var dolPaneler = false { willSet { if newValue != dolPaneler { NotificationCenter.default.post(name: Runner.panelerByts, object: self) } } }                   // alla paneler släckta (⇥); Esc tänder igen
     @Published var claude: ClaudeInfo?
@@ -208,7 +209,7 @@ final class Runner: ObservableObject {
         defer { resetUndo() }
         let ov = loadObjektVisning()
         objektOrdning = ov.ordning; egnaNamn = ov.namn; borttagna = Set(ov.borttagna ?? []); fokusTrad = nil
-        egnaBeskrivningar = ov.beskrivningar ?? [:]
+        egnaBeskrivningar = ov.beskrivningar ?? [:]; egnaForaldrar = ov.foraldrar ?? [:]
         hidden = Set(ov.dolda); pick = nil; ritning = nil; visadRitning = nil; mellanslag = false; focusQuestion = nil; snapped = nil; note = nil; buildError = nil; buildLog = ""
         selectedPart = nil; sectionOn = false; sectionLabel = nil; sectionCoord = nil
         traff = nil; info = nil; matning = nil; explode = 0; offsets = [:]; sprangOffsets = [:]; spelar = false; underObjekt = [:]

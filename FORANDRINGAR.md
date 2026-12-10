@@ -6,6 +6,11 @@ och mallar ligger i `~/git/worldforge/local/skanna-v2/`. Den vanliga appen, `loc
 tillfällig mapp.
 
 ## Kort
+- **Flytta ut en del ur en annan i objektträdet:** dra delen till en rad på den nivå den ska ligga – t.ex. borret till
+  borrplattans rad, så hamnar det bredvid borrplattan på översta nivån. Högerklick ger också **Flytta ut till översta
+  nivån** och **Lägg under ▸ (del)**, för en eller flera valda delar. Placeringen är din: den sparas i
+  `cad/objekt.json` (`foraldrar`), skrivs inte över när Claude bygger om, följer med i delningar och går att ångra
+  (⌘Z); Claude får veta. Kroppar och komponentgrupper inuti en importerad del går inte att lyfta ut – de är en del.
 - **Genomskinlighet på det valda, inte bara hela delar:** reglaget i verktygsraden gäller nu det du valt – en hel
   del, en komponentgrupp i en sammanställning eller en enskild kropp (flera valda samtidigt går också). Det mest
   specifika gäller: en kropp med eget värde syns så även om delen har ett annat. Ändrar du en hel del eller grupp

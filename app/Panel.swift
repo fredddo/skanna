@@ -327,8 +327,26 @@ struct ObjektPanel: View {
         }
         if !delar.isEmpty && delar.count == valda.count {
             Divider()
+            let ids = delar.map(\.id)
+            if delar.contains(where: { $0.foralder != nil }) {
+                Button("Flytta ut till översta nivån") { withAnimation { run.flyttaIOTrad(ids, under: nil) } }
+            }
+            let kandidater = run.parts.filter { k in !valda.contains(k.id) && !delar.contains { arUnder(k.id, $0.id) } }
+            if !kandidater.isEmpty {
+                Menu("Lägg under") {
+                    ForEach(kandidater) { k in Button(k.namn) { withAnimation { run.flyttaIOTrad(ids, under: k.id) } } }
+                }
+            }
+            Divider()
             Button(delar.count > 1 ? "Radera \(delar.count) delar" : "Radera", role: .destructive) { for p in delar { run.raderaDel(p.id) } }
         }
+    }
+
+    /// Sant om delen `id` ligger någonstans under `over` i trädet.
+    private func arUnder(_ id: String, _ over: String) -> Bool {
+        var sett: Set<String> = [], f = run.parts.first { $0.id == id }?.foralder
+        while let x = f, !sett.contains(x) { if x == over { return true }; sett.insert(x); f = run.parts.first { $0.id == x }?.foralder }
+        return false
     }
 
     /// Dubbelklick (eller ↩︎) i listan: en del byter namn, annat zoomas in.
