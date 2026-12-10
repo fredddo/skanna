@@ -6,6 +6,10 @@ och mallar ligger i `~/git/worldforge/local/skanna-v2/`. Den vanliga appen, `loc
 tillfällig mapp.
 
 ## Kort
+- **Utfällda objekt syns som en grupp i objektlistan:** ett utfällt objekt och allt under det får en gemensam
+  bottenplatta med en linje längs vänsterkanten (en linje till per nivå inuti), så att det syns var nästa objekt börjar.
+- **Inforutan går att flytta:** dra i greppet överst (eller i rubriken) och släpp den där du vill ha den – den stannar
+  där också när du väljer andra objekt, och hålls inom 3D-vyn. Dubbelklick på greppet lägger tillbaka den nere till vänster.
 - **Flytta ut en del ur en annan i objektträdet:** dra delen till en rad på den nivå den ska ligga – t.ex. borret till
   borrplattans rad, så hamnar det bredvid borrplattan på översta nivån. Högerklick ger också **Flytta ut till översta
   nivån** och **Lägg under ▸ (del)**, för en eller flera valda delar. Placeringen är din: den sparas i

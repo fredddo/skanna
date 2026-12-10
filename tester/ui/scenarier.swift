@@ -188,6 +188,16 @@ enum Scenarier {
             .gor { run.egnaForaldrar = [:]; run.saveObjektVisning(); run.reloadCad() }, .vanta(0.6),
         ]),
 
+        s("Inforutan går att flytta men stannar inom 3D-vyn", [
+            .gor {
+                let kort = CGSize(width: 290, height: 200), yta = CGSize(width: 1000, height: 700)
+                let i = { (x: Double, y: Double) in Inspector.inom(CGSize(width: x, height: y), kort: kort, yta: yta) }
+                kolla(i(300, -200) == CGSize(width: 300, height: -200), "inom vyn ska rutan ligga där den släpptes")
+                kolla(i(-50, 40) == .zero, "rutan ska inte kunna dras ut till vänster eller nedåt")
+                kolla(i(5000, -5000) == CGSize(width: 690, height: -480), "rutan ska stanna inom vyn uppåt och till höger: \(i(5000, -5000))")
+            },
+        ]),
+
         s("Öppna projekt", [.gor {
             kolla(Set(run.parts.map(\.id)) == ["lada", "lock", "insats", "fotter"], "delarna: \(run.parts.map(\.id))")
             kolla(run.parts.first { $0.id == "insats" }?.foralder == "lada", "insats ska ha föräldern lada")

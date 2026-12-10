@@ -17,6 +17,7 @@ struct Workspace: View {
     @AppStorage("objektPanelBredd") private var objektBredd = 236.0
     @AppStorage("objektPanelHojd") private var objektHojd = HojdHandtag.standard
     @State private var importMal = false
+    @State private var canvasStorlek = CGSize.zero
     @State private var upTick = 0
     @State private var keyMonitor: Any?
 
@@ -142,7 +143,7 @@ struct Workspace: View {
                 Spacer(minLength: 0)
                 if !run.dolPaneler {
                     HStack(alignment: .bottom) {
-                        Inspector(run: run, toChat: { rightTab = 0 })
+                        Inspector(run: run, yta: canvasStorlek, toChat: { rightTab = 0 })
                         Spacer()
                     }
                 }
@@ -174,6 +175,7 @@ struct Workspace: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onGeometryChange(for: CGSize.self, of: { $0.size }) { canvasStorlek = $0 }
     }
 
     private var viewer: some View {
@@ -504,7 +506,14 @@ struct SkrivUtKnapp: View {
 
 struct Inspector: View {
     @ObservedObject var run: Runner
+    var yta: CGSize = .zero            // 3D-vyns storlek: rutan hålls inom den
     var toChat: () -> Void
+    // Var användaren har släppt rutan (förskjutning från platsen nere till vänster). Gäller alla objekt tills den
+    // flyttas igen; dubbelklick på greppet lägger tillbaka den.
+    @AppStorage("infoFlyttX") private var flyttX = 0.0
+    @AppStorage("infoFlyttY") private var flyttY = 0.0
+    @State private var dras = CGSize.zero
+    @State private var kortStorlek = CGSize(width: 290, height: 120)
     @State private var filletText = "1"
     @State private var fasText = "0,5"
 
@@ -536,12 +545,44 @@ struct Inspector: View {
     }
 
     private func card<C: View>(@ViewBuilder _ c: () -> C) -> some View {
-        VStack(alignment: .leading, spacing: 6, content: c)
-            .padding(10)
+        VStack(alignment: .leading, spacing: 6) {
+            grepp
+            c()
+        }
+            .padding(10).padding(.top, -4)
             .frame(width: 290, alignment: .leading)
             .background(RoundedRectangle(cornerRadius: 10).fill(.regularMaterial))
             .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.secondary.opacity(0.25)))
-            .shadow(color: .black.opacity(0.08), radius: 4, y: 1)
+            .shadow(color: .black.opacity(dras == .zero ? 0.08 : 0.2), radius: dras == .zero ? 4 : 8, y: 1)
+            .onGeometryChange(for: CGSize.self, of: { $0.size }) { kortStorlek = $0 }
+            .offset(Inspector.inom(CGSize(width: flyttX + dras.width, height: flyttY + dras.height), kort: kortStorlek, yta: yta))
+    }
+
+    /// Förskjutningen begränsad så att rutan stannar i 3D-vyn (10 pt marginal; utgångsläget är nere till vänster).
+    static func inom(_ d: CGSize, kort: CGSize, yta: CGSize) -> CGSize {
+        guard yta.width > 0, yta.height > 0 else { return d }
+        let maxX = max(0, yta.width - 20 - kort.width), maxY = max(0, yta.height - 20 - kort.height)
+        return CGSize(width: min(max(d.width, 0), maxX), height: min(max(d.height, -maxY), 0))
+    }
+
+    /// Greppet överst i rutan: dra för att flytta rutan dit du vill (den stannar där), dubbelklick lägger tillbaka den.
+    private var grepp: some View {
+        Capsule().fill(Color.secondary.opacity(0.45)).frame(width: 36, height: 4)
+            .frame(maxWidth: .infinity).frame(height: 10)
+            .contentShape(Rectangle())
+            .onHover { inne in if inne { NSCursor.openHand.push() } else { NSCursor.pop() } }
+            .gesture(flyttGest)
+            .onTapGesture(count: 2) { withAnimation(.snappy) { flyttX = 0; flyttY = 0 } }
+            .tips("Dra för att flytta rutan – den stannar där du släpper den · dubbelklick lägger tillbaka den")
+    }
+
+    private var flyttGest: some Gesture {
+        DragGesture(minimumDistance: 2, coordinateSpace: .global)
+            .onChanged { dras = $0.translation }
+            .onEnded { v in
+                let d = Inspector.inom(CGSize(width: flyttX + v.translation.width, height: flyttY + v.translation.height), kort: kortStorlek, yta: yta)
+                flyttX = d.width; flyttY = d.height; dras = .zero
+            }
     }
 
     private func hintCard(_ t: String) -> some View {
@@ -582,6 +623,7 @@ struct Inspector: View {
     @ViewBuilder private func infoView(_ info: Info) -> some View {
         HStack(alignment: .firstTextBaseline) {
             Text(info.rubrik).font(.headline).lineLimit(2)
+                .gesture(flyttGest)
             Spacer()
             Button { run.info = nil; run.traff = nil; run.selectedPart = nil } label: { Image(systemName: "xmark.circle.fill") }
                 .buttonStyle(.plain).foregroundStyle(.secondary).tips("Avmarkera (Esc)")

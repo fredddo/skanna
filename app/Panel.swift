@@ -191,23 +191,26 @@ struct ObjektPanel: View {
     }
 
     /// En del: underdelar (foralder) och kroppar (komponentträdet) under en utfällbar rad.
-    private func delNod(_ p: PartInfo) -> AnyView {
+    /// niva = hur många utfällda objekt raden ligger inuti (0 = översta nivån). Ett utfällt objekt och allt under det får
+    /// en gemensam bottenplatta med en linje längs vänsterkanten, så att det syns vad som hör till vad.
+    private func delNod(_ p: PartInfo, niva: Int = 0) -> AnyView {
         let subs = run.underObjekt[p.id] ?? []
         let barn = run.parts.filter { $0.foralder == p.id && $0.id != p.id }
         let color = Color(nsColor: run.color(for: p))
-        guard subs.count > 1 || !barn.isEmpty else { return AnyView(delRad(p, subs: subs, barn: barn, color: color)) }
+        guard subs.count > 1 || !barn.isEmpty else { return AnyView(delRad(p, subs: subs, barn: barn, color: color, niva: niva)) }
+        let ut = run.utfallda.contains(p.id)
         return AnyView(DisclosureGroup(isExpanded: ute(p.id)) {
-            ForEach(barn) { delNod($0) }
-            if subs.count > 1 { gruppNoder(p, subs: subs, sti: [], color: color) }
-        } label: { delRad(p, subs: subs, barn: barn, color: color) })
+            ForEach(barn) { delNod($0, niva: niva + 1) }
+            if subs.count > 1 { gruppNoder(p, subs: subs, sti: [], color: color, niva: niva + 1) }
+        } label: { delRad(p, subs: subs, barn: barn, color: color, niva: ut ? niva + 1 : niva) })
     }
 
-    private func delRad(_ p: PartInfo, subs: [UnderObjekt], barn: [PartInfo], color: Color) -> some View {
+    private func delRad(_ p: PartInfo, subs: [UnderObjekt], barn: [PartInfo], color: Color, niva: Int) -> some View {
         let ut = run.utfallda.contains(p.id)
         // konstruktionsdelar: plasten först (samma som i Bambu Studio: "Lock (PETG-CF)")
         let sub = subs.count > 1 ? "\(subs.count) kroppar" : (!barn.isEmpty && !ut ? "+ " + barn.map(\.namn).joined(separator: ", ") : p.beskrivning)
         return row(id: p.id, name: p.namn, sub: p.roll == "design" ? ([run.plast(p.id)] + [sub].compactMap { $0 }).joined(separator: " · ") : sub,
-                   color: color, icon: nil, renamable: true) { EmptyView() }
+                   color: color, icon: nil, renamable: true, niva: niva) { EmptyView() }
             .overlay(alignment: .top) { if dropTarget == p.id { Rectangle().fill(Color.accentColor).frame(height: 2) } }
             .draggable(p.id) { Text(p.namn).padding(4).background(RoundedRectangle(cornerRadius: 5).fill(.regularMaterial)) }
             .dropDestination(for: String.self) { items, _ in
@@ -219,7 +222,7 @@ struct ObjektPanel: View {
     }
 
     /// Kropparna i en del som ett träd efter komponenterna i den importerade filen (grupp = sti från yttersta).
-    private func gruppNoder(_ p: PartInfo, subs: [UnderObjekt], sti: [String], color: Color) -> AnyView {
+    private func gruppNoder(_ p: PartInfo, subs: [UnderObjekt], sti: [String], color: Color, niva: Int) -> AnyView {
         let d = sti.count
         let inom = subs.filter { $0.grupp.count >= d && Array($0.grupp.prefix(d)) == sti }
         var grenar: [String] = []
@@ -232,7 +235,7 @@ struct ObjektPanel: View {
                 let kroppar = subs.filter { $0.grupp.count > d && Array($0.grupp.prefix(d + 1)) == gs }.map(\.id)
                 let synligt = kroppar.contains { !run.hidden.contains($0) }
                 DisclosureGroup(isExpanded: ute(nyckel)) {
-                    gruppNoder(p, subs: subs, sti: gs, color: color)
+                    gruppNoder(p, subs: subs, sti: gs, color: color, niva: niva + 1)
                 } label: {
                     HStack(spacing: 6) {
                         Image(systemName: "shippingbox").font(.caption2).foregroundStyle(.secondary).frame(width: 12)
@@ -246,11 +249,12 @@ struct ObjektPanel: View {
                         }.buttonStyle(.plain).foregroundStyle(synligt ? Color.primary : Color.secondary).tips(synligt ? "Släck gruppen" : "Tänd gruppen")
                     }
                     .background(stigMarkering(nyckel))
+                    .listRowBackground(TradPlatta(niva: run.utfallda.contains(nyckel) ? niva + 1 : niva))
                     .tips("\(g)\n\(kroppar.count) kroppar")
                     .tag(nyckel)
                 }
             }
-            ForEach(blad) { s in row(id: s.id, name: s.namn, sub: nil, color: color.opacity(0.7), icon: nil) { EmptyView() } }
+            ForEach(blad) { s in row(id: s.id, name: s.namn, sub: nil, color: color.opacity(0.7), icon: nil, niva: niva) { EmptyView() } }
         })
     }
 
@@ -261,7 +265,7 @@ struct ObjektPanel: View {
     }
 
     private func row<Extra: View>(id: String, name: String, sub: String?, color: Color, icon: String?, renamable: Bool = false,
-                                  @ViewBuilder extra: () -> Extra) -> some View {
+                                  niva: Int = 0, @ViewBuilder extra: () -> Extra) -> some View {
         let on = !run.hidden.contains(id)
         return HStack(spacing: 6) {
             if let icon { Image(systemName: icon).foregroundStyle(.secondary).frame(width: 12) }
@@ -285,6 +289,7 @@ struct ObjektPanel: View {
                 .buttonStyle(.plain).foregroundStyle(on ? Color.primary : Color.secondary).tips(on ? "Släck" : "Tänd")
         }
         .background(stigMarkering(id))
+        .listRowBackground(TradPlatta(niva: niva))
         .tips((sub.map { "\(name)\n\($0)\n\n" } ?? "")
               + (renamable ? "⇧/⌘-klick väljer flera · dubbelklick byter namn · dra för att flytta i listan · högerklick för mer"
                            : "⇧/⌘-klick väljer flera · högerklick för mer"))
@@ -587,3 +592,22 @@ struct ClaudeBubble: View {
     }
 }
 
+
+/// Bottenplattan bakom raderna i ett utfällt objekt: tonad efter djupet, med en linje längs vänsterkanten per nivå
+/// (ett objekt inuti ett annat utfällt objekt får två linjer). Nivå 0 = ingen platta.
+struct TradPlatta: View {
+    let niva: Int
+    var body: some View {
+        if niva <= 0 { Color.clear } else {
+            ZStack(alignment: .leading) {
+                Color.accentColor.opacity(min(0.05 * Double(niva), 0.18))
+                HStack(spacing: 3) {
+                    ForEach(0..<min(niva, 4), id: \.self) { _ in
+                        Capsule().fill(Color.accentColor.opacity(0.55)).frame(width: 2)
+                    }
+                }
+                .padding(.leading, 3)
+            }
+        }
+    }
+}
