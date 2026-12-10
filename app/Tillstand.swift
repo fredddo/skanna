@@ -395,6 +395,66 @@ final class Runner: ObservableObject {
         if let o = output { UserDefaults.standard.set(partOpacity, forKey: "opacitet:" + o.path) }
     }
 
+    // MARK: Genomskinlighet för det valda (del, komponentgrupp eller enskild kropp)
+
+    /// Det som genomskinligheten gäller: allt som är valt i listan (eller det som klickats i modellen).
+    var opacitetsMal: [String] {
+        let m = markerade.filter { !Runner.arSnittRad($0) }
+        if !m.isEmpty { return m.sorted() }
+        return (traff?.objekt ?? selectedPart).map { [$0] } ?? []
+    }
+
+    /// Nycklarna (utan läge) som kan styra ett objekts genomskinlighet, det mest specifika först: kroppen, dess
+    /// komponentgrupper inifrån och ut, delen och föräldradelen. Det första som har ett värde gäller.
+    func opacitetsKedja(_ id: String) -> [String] {
+        if id == "skanning" { return [id] }
+        let bitar = id.split(separator: "\u{1F}", omittingEmptySubsequences: false).map(String.init)
+        let del: String, sti: [String]
+        var kedja: [String] = []
+        if bitar.count > 1 {
+            del = bitar[0]; sti = Array(bitar.dropFirst())
+        } else if let k = underObjekt.values.lazy.flatMap({ $0 }).first(where: { $0.id == id }) {
+            del = k.del; sti = k.grupp; kedja.append(id)
+        } else {
+            del = id.split(separator: "#").first.map(String.init) ?? id; sti = []
+            if del != id { kedja.append(id) }
+        }
+        for n in stride(from: sti.count, to: 0, by: -1) { kedja.append(UnderObjekt.gruppNyckel(del, Array(sti.prefix(n)))) }
+        kedja.append(del)
+        if let f = parts.first(where: { $0.id == del })?.foralder { kedja.append(f) }
+        return kedja
+    }
+
+    /// Genomskinligheten som syns på objektet just nu (nil = ingen satt).
+    func opacitet(for id: String) -> Double? {
+        opacitetsKedja(id).lazy.compactMap { self.partOpacity[self.opacityKey($0)] }.first
+    }
+
+    /// Sätt genomskinligheten på objekten. Det som ligger under ett objekt (kroppar i en del eller grupp, barndelar)
+    /// och hade ett eget värde följer med, så att hela komponenten verkligen får det nya värdet.
+    func setOpacitet(_ mal: [String], _ v: Double) {
+        guard !mal.isEmpty else { return }
+        noteChange("Opacitet")
+        let pre = opacityKey("")
+        for id in mal {
+            let under = Set(partOpacity.keys.filter { $0.hasPrefix(pre) }.map { String($0.dropFirst(pre.count)) }.filter { k in
+                k != id && opacitetsKedja(k).contains(id)
+            })
+            for k in under { partOpacity[pre + k] = nil }
+            partOpacity[pre + id] = v
+        }
+        if let o = output { UserDefaults.standard.set(partOpacity, forKey: "opacitet:" + o.path) }
+    }
+
+    /// Namnet på ett objekt i objektträdet (del, kropp eller komponentgrupp).
+    func objektNamn(_ id: String) -> String {
+        if id == "skanning" { return "Skanning" }
+        if let p = parts.first(where: { $0.id == id }) { return p.namn }
+        if let k = underObjekt.values.lazy.flatMap({ $0 }).first(where: { $0.id == id }) { return k.namn }
+        let bitar = id.split(separator: "\u{1F}", omittingEmptySubsequences: false)
+        return bitar.count > 1 ? String(bitar.last!) : id
+    }
+
     /// Valet i objektträdet ändras (klick, ⇧/⌘-klick, piltangenter). Det senast tillagda blir det aktiva valet
     /// (infoboxen, chattens plats, Z); allt valt lyser upp i modellen. Tomt = inget valt.
     func markera(_ ny: Set<String>) {

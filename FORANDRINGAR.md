@@ -6,6 +6,10 @@ och mallar ligger i `~/git/worldforge/local/skanna-v2/`. Den vanliga appen, `loc
 tillfällig mapp.
 
 ## Kort
+- **Genomskinlighet på det valda, inte bara hela delar:** reglaget i verktygsraden gäller nu det du valt – en hel
+  del, en komponentgrupp i en sammanställning eller en enskild kropp (flera valda samtidigt går också). Det mest
+  specifika gäller: en kropp med eget värde syns så även om delen har ett annat. Ändrar du en hel del eller grupp
+  följer allt under den med, också kroppar som hade eget värde och barndelar.
 - **Diktering i chatten tappar inte längre det du sagt:** efter en paus började taligenkänningen om med bara de nya
   orden, och fältet visade då bara dem – det du sagt före pausen försvann. Ibland avslutades tolkningen också helt
   efter en paus (eller tystnad) fast mellanslag hölls kvar. Nu sparas varje avsnitt och nästa läggs efter, och så

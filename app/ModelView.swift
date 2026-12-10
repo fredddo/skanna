@@ -472,7 +472,13 @@ struct ModelView: NSViewRepresentable {
             let faces = cadStyle != 1
             for leaf in leaves.values {
                 let m = leaf.mat
-                m.transparency = CGFloat(partOpacity[(snapped != nil ? "foto/" : "3d/") + leaf.del] ?? (snapped != nil ? opacity : 1))
+                // det mest specifika gäller: kroppen, dess grupper inifrån och ut, delen, föräldradelen
+                let pre = snapped != nil ? "foto/" : "3d/"
+                var kedja = [leaf.id]
+                for n in stride(from: leaf.grupp.count, to: 0, by: -1) { kedja.append(UnderObjekt.gruppNyckel(leaf.del, Array(leaf.grupp.prefix(n)))) }
+                kedja.append(leaf.del)
+                if let f = foralder(leaf.del) { kedja.append(f) }
+                m.transparency = CGFloat(kedja.lazy.compactMap { self.partOpacity[pre + $0] }.first ?? (snapped != nil ? opacity : 1))
                 m.colorBufferWriteMask = faces ? .all : []
                 let sel = (selectedLeaf != nil ? leaf.id == selectedLeaf : leaf.del == selectedPart) || markeradeBlad.contains(leaf.id)
                 m.emission.contents = sel ? NSColor(white: 0.22, alpha: 1) : NSColor.black

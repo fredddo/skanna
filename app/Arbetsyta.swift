@@ -392,12 +392,13 @@ struct ToolBar: View {
     private var sep: some View { Divider().frame(height: 16).padding(.horizontal, 2) }
 
     @ViewBuilder private var opacityControl: some View {
-        if let id = run.selectedPart {
-            let name = id == "skanning" ? "Skanning" : (run.parts.first { $0.id == id }?.namn ?? id)
+        let mal = run.opacitetsMal
+        if let forst = mal.first {
+            let name = mal.count == 1 ? run.objektNamn(forst) : "\(mal.count) valda"
             Image(systemName: "circle.lefthalf.filled").foregroundStyle(.secondary).tips("Opacitet: \(name)")
-            Slider(value: Binding(get: { run.partOpacity[run.opacityKey(id)] ?? (run.snapped != nil ? overlayOpacity : 1) },
-                                  set: { run.setOpacity(run.opacityKey(id), $0) }), in: 0.05...1)
-                .frame(width: 80).tips("Opacitet: \(name)")
+            Slider(value: Binding(get: { run.opacitet(for: forst) ?? (run.snapped != nil ? overlayOpacity : 1) },
+                                  set: { run.setOpacitet(mal, $0) }), in: 0.05...1)
+                .frame(width: 80).tips("Opacitet: \(name) – gäller det valda: en hel del, en grupp eller en enskild kropp")
         } else if run.snapped != nil {
             Image(systemName: "photo").foregroundStyle(.secondary).tips("Opacitet: foto")
             Slider(value: Binding(get: { run.partOpacity["foto/fotot"] ?? 1 }, set: { run.setOpacity("foto/fotot", $0) }), in: 0.05...1)

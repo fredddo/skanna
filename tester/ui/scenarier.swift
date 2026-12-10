@@ -133,6 +133,37 @@ enum Scenarier {
             kolla(ut == "Hej jag vill ha en låda som är röd och har lock.", "efter att texten skickats ska inget fylla fältet igen")
         }]),
 
+        s("Genomskinlighet på en enskild kropp, en hel del eller en komponent med barndelar", [
+            .gor { run.partOpacity = [:]; run.markera(["fotter#1"]) }, .vanta(0.6), .gor {
+                kolla(run.opacitetsMal == ["fotter#1"], "målet ska vara den valda kroppen: \(run.opacitetsMal)")
+                run.setOpacitet(run.opacitetsMal, 0.3)
+            }, .vanta(0.5), .gor {
+                guard let (_, c) = vy() else { kolla(false, "3D-vyn saknas"); return }
+                let t = { (id: String) in Double(c.leaves[id]?.mat.transparency ?? -1) }
+                kolla(abs(t("fotter#1") - 0.3) < 1e-6, "bara den valda kroppen ska bli genomskinlig: \(t("fotter#1"))")
+                kolla(abs(t("fotter#0") - 1) < 1e-6, "de andra kropparna ska vara som förut: \(t("fotter#0"))")
+                kolla(abs((run.opacitet(for: "fotter#1") ?? 0) - 0.3) < 1e-6, "reglaget ska visa kroppens värde")
+                run.markera(["fotter"])
+            }, .vanta(0.6), .gor {
+                kolla(run.opacitetsMal == ["fotter"], "målet ska vara hela delen: \(run.opacitetsMal)")
+                run.setOpacitet(run.opacitetsMal, 0.5)
+            }, .vanta(0.5), .gor {
+                guard let (_, c) = vy() else { return }
+                let t = { (id: String) in Double(c.leaves[id]?.mat.transparency ?? -1) }
+                kolla((0..<4).allSatisfy { abs(t("fotter#\($0)") - 0.5) < 1e-6 }, "hela delen ska få värdet, också kroppen som hade eget: \((0..<4).map { t("fotter#\($0)") })")
+                kolla(run.partOpacity["3d/fotter#1"] == nil, "kroppens eget värde ska följa med delen")
+                run.markera(["lada"])
+            }, .vanta(0.6), .gor {
+                run.setOpacitet(run.opacitetsMal, 0.4)
+            }, .vanta(0.5), .gor {
+                guard let (_, c) = vy() else { return }
+                let insats = c.leaves.values.first { $0.del == "insats" }
+                kolla(insats.map { abs(Double($0.mat.transparency) - 0.4) < 1e-6 } == true, "barndelen (insatsen) ska följa lådan")
+                kolla(c.leaves.values.filter { $0.del == "lock" }.allSatisfy { abs(Double($0.mat.transparency) - 1) < 1e-6 }, "locket ska inte påverkas")
+            },
+            .gor { run.partOpacity = [:]; run.markera([]) }, .vanta(0.3),
+        ]),
+
         s("Öppna projekt", [.gor {
             kolla(Set(run.parts.map(\.id)) == ["lada", "lock", "insats", "fotter"], "delarna: \(run.parts.map(\.id))")
             kolla(run.parts.first { $0.id == "insats" }?.foralder == "lada", "insats ska ha föräldern lada")
