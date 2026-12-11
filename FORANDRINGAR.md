@@ -6,6 +6,12 @@ och mallar ligger i `~/git/worldforge/local/skanna-v2/`. Den vanliga appen, `loc
 tillfällig mapp.
 
 ## Kort
+- **Patentfigurer (prototyp):** `cad/patent.py` ritar delarna som patentritning – svarta linjer på vit A4 med EPO/PRV:s
+  marginaler, utan dolda kanter, skuggning, mått eller text. Fig. 1 är en vy, sedan ett tvärsnitt per sparat snitt med
+  snedstreckade snittytor (riktningen växlar mellan delar) och sist en detaljförstoring (cirkeln markerad i snittet).
+  Delarna får hänvisningssiffror (10, 12 …) med hänvisningslinjer; siffrorna sparas i `cad/patent.json` och går att
+  ändra så att de stämmer med beskrivningen. Ritas ur STEP-soliderna (riktiga kanter), inte ur skanningsnät. Ingen
+  knapp i appen än – be Claude i chatten ta fram dem.
 - **Sparade snitt följer med i delningar:** snitten (cad/snittvyer.json) ligger bredvid de sparade vyerna i webbvisaren,
   märkta ✂. Klick visar snittet – modellen klipps där och snittytorna fylls snedstreckat, kameran går dit snittet
   sparades – klick igen tar bort det. En sparad vy som hade ett snitt visar det också. Klick och mätning träffar bara
