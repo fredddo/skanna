@@ -13,7 +13,6 @@ enum Scenarier {
     static var delaSvar: Result<DelningSkapad, Error>?
     static var delaLista: Result<[Delning], Error>?
     static var delaHoppa = false
-    static var pdfOppnad: URL?
     static func laddat() -> Bool {
         guard let (_, c) = vy() else { return false }
         return run.parts.count >= 4 && c.leaves.count >= 7 && !run.rebuilding
@@ -776,16 +775,24 @@ enum Scenarier {
             kolla(run.answers.isEmpty || !run.answers.contains { $0.svar.contains(d.id) }, "delningen ska inte skrivas i svar.json")
         }]),
 
-        s("Projekt ▸ Patentfigurer (PDF) ritar de synliga delarna och öppnar PDF:en", [
-            .gor { pdfOppnad = nil; Runner.oppnaFil = { pdfOppnad = $0 }; run.patentfigurer() },
-            .tills("PDF:en ritad och öppnad", 60) { pdfOppnad != nil || run.buildError != nil }, .gor {
-                Runner.oppnaFil = { NSWorkspace.shared.open($0) }
-                kolla(run.buildError == nil, "patent.py ska lyckas: \(run.buildError ?? "")")
+        s("Projekt ▸ Patentfigurer (PDF) visar förlopp, sedan var PDF:en ligger och siffrorna", [
+            .gor { run.patentLage = nil; run.patentfigurer() },
+            .vanta(0.3), .gor {
+                kolla(run.visaPatent, "rutan ska öppnas direkt")
+                if case .kor = run.patentLage {} else { kolla(false, "förloppet ska visas medan skriptet kör: \(String(describing: run.patentLage))") }
+            },
+            .tills("figurerna klara", 90) { if case .kor = run.patentLage { return false }; return run.patentLage != nil }, .gor {
                 let pdf = projekt.appendingPathComponent("cad/patentfigurer.pdf")
-                kolla(pdfOppnad == pdf, "PDF:en ska öppnas: \(String(describing: pdfOppnad))")
+                guard case .klar(let url, let siffror, _, _) = run.patentLage else {
+                    kolla(false, "patent.py ska lyckas: \(String(describing: run.patentLage))"); return
+                }
+                kolla(run.visaPatent, "rutan ska visas när det är klart")
+                kolla(url == pdf, "rutan ska visa var PDF:en ligger: \(url.path)")
                 kolla((try? Data(contentsOf: pdf))?.starts(with: Array("%PDF".utf8)) == true, "patentfigurer.pdf ska vara en PDF")
-                let siffror = json(projekt.appendingPathComponent("cad/patent.json"))["siffror"] as? [String: String] ?? [:]
-                kolla(!siffror.isEmpty && siffror.values.contains("10"), "delarna ska få hänvisningssiffror från 10: \(siffror)")
+                kolla(siffror.contains { $0.siffra == "10" } && siffror.allSatisfy { !$0.namn.isEmpty }, "rutan ska lista siffrorna med namn: \(siffror)")
+                let fil = json(projekt.appendingPathComponent("cad/patent.json"))["siffror"] as? [String: String] ?? [:]
+                kolla(Set(fil.keys) == Set(siffror.map(\.id)), "listan ska vara den i cad/patent.json: \(fil)")
+                run.visaPatent = false
             }]),
 
         Scenario(namn: "Vykubens sidor", steg: [.gor {

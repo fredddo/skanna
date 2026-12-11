@@ -6,6 +6,11 @@ och mallar ligger i `~/git/worldforge/local/skanna-v2/`. Den vanliga appen, `loc
 tillfällig mapp.
 
 ## Kort
+- **Patentfigurer visar vad som händer:** Projekt ▸ Patentfigurer (PDF) öppnar en ruta som visar förloppet steg för steg
+  (stora sammanställningar tar ett par minuter; rutan kan stängas och öppnas igen när det är klart, och det går att
+  avbryta). När PDF:en är klar visar rutan var den ligger, siffran för varje del, och knapparna Öppna PDF, Visa i
+  Finder, Ändra siffror … och Hur numreringen fungerar. Går det fel visas felet med loggen och Skicka till Claude.
+  Rättat: V5 Alu 2 kraschade på en kurva i ritningen och inget syntes i appen – nu ritas den.
 - **Patentfigurer (prototyp):** `cad/patent.py` ritar delarna som patentritning – svarta linjer på vit A4 med EPO/PRV:s
   marginaler, utan dolda kanter, skuggning, mått eller text. Fig. 1 är en vy, sedan ett tvärsnitt per sparat snitt med
   snedstreckade snittytor (riktningen växlar mellan delar) och sist en detaljförstoring (cirkeln markerad i snittet).

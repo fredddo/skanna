@@ -69,6 +69,27 @@ class Patent(unittest.TestCase):
         inre = [p for p in pts if (abs(p[:, 0]) < 6).all() and (abs(p[:, 1]) < 6).all()]
         self.assertEqual(inre, [])
 
+    def test_kant_som_inte_klarar_langdparameter_ritas_anda(self):
+        # V5 Alu 2: en projicerad spline gav StdFail_NotDone i position_at (längdläge) och hela körningen dog
+        class Kant:
+            def position_at(self, t, position_mode=None):
+                if position_mode is None:
+                    raise RuntimeError("CPnts_AbscissaPoint::Parameter() - no result")
+                return (t, 2 * t, 0)
+        p = patent.punkter(Kant(), 5)
+        self.assertEqual(p.shape, (5, 3))
+        self.assertAlmostEqual(p[-1][1], 2.0)
+
+    def test_forlopp_skrivs_rad_for_rad(self):
+        import contextlib
+        import io
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            patent.main([str(self.d), "--ut", str(self.d / "fig.pdf")])
+        rader = buf.getvalue().splitlines()
+        self.assertTrue(any(r.startswith("steg: ") for r in rader))
+        self.assertTrue(rader[-1].endswith("fig.pdf"))
+
 
 if __name__ == "__main__":
     unittest.main()

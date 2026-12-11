@@ -63,6 +63,30 @@ def las_delar(cad, valda=None):
     return ut
 
 
+def punkter(e, n):
+    """n punkter längs en kant. Längdparametrisering först; vissa kurvor (t.ex. projicerade splines) klarar inte
+    den, då tas kurvans egen parameter, och sist bara ändpunkterna."""
+    ts = np.linspace(0, 1, n)
+    try:
+        return np.array([tuple(e.position_at(t)) for t in ts])
+    except Exception:
+        pass
+    try:
+        from build123d import PositionMode
+        return np.array([tuple(e.position_at(t, position_mode=PositionMode.PARAMETER)) for t in ts])
+    except Exception:
+        pass
+    try:
+        return np.array([tuple(e.start_point()), tuple(e.end_point())])
+    except Exception:
+        return None
+
+
+def steg(text):
+    """Förloppsrad till appen (läses rad för rad medan skriptet kör)."""
+    print(f"steg: {text}", flush=True)
+
+
 def _kanter_2d(kanter, tol=0.05):
     """Edges (z=0) → lista av polylinjer (N×2)."""
     ut = []
@@ -75,8 +99,9 @@ def _kanter_2d(kanter, tol=0.05):
             continue
         rak = e.geom_type.name == "LINE" if hasattr(e.geom_type, "name") else str(e.geom_type) == "LINE"
         n = 2 if rak else max(8, min(200, int(langd / 0.4)))
-        p = np.array([tuple(e.position_at(t))[:2] for t in np.linspace(0, 1, n)])
-        ut.append(p)
+        p = punkter(e, n)
+        if p is not None and len(p) >= 2:
+            ut.append(p[:, :2])
     return ut
 
 
@@ -104,13 +129,17 @@ def yta_2d(f, T):
     """En plan yta (sedd rakt framifrån) → shapely-yta, via kanternas egna 3D-punkter (sluter exakt)."""
     linjer = []
     for e in f.edges():
-        L = e.length
+        try:
+            L = e.length
+        except Exception:
+            continue
         if L < 1e-9:
             continue
         rak = getattr(e.geom_type, "name", str(e.geom_type)) == "LINE"
         n = 2 if rak else max(8, min(200, int(L / 0.3)))
-        P = np.array([tuple(e.position_at(t)) for t in np.linspace(0, 1, n)])
-        linjer.append(np.round(T(P), 5))
+        P = punkter(e, n)
+        if P is not None and len(P) >= 2:
+            linjer.append(np.round(T(P), 5))
     return polygoner(linjer)
 
 
@@ -246,11 +275,16 @@ def vyfigur(namn, delar, riktning):
     c = (bb.center().X, bb.center().Y, bb.center().Z)
     upp = _upp_for(riktning)
     fig = Figur(namn)
+    steg(f"{namn}: synliga kanter för {len(delar)} delar")
     alla = projicera(allt, riktning, upp, c)
     fig.linjer = [(p, LINJE) for p in alla]
     tol = 0.002 * max(bb.size.X, bb.size.Y, bb.size.Z)
-    for pid, _, s in delar:
-        fig.ankare[pid] = _ankarpunkter(projicera(s, riktning, upp, c), alla, tol)
+    for i, (pid, _, s) in enumerate(delar, 1):
+        steg(f"{namn}: hänvisningslinjer {i}/{len(delar)}")
+        try:
+            fig.ankare[pid] = _ankarpunkter(projicera(s, riktning, upp, c), alla, tol)
+        except Exception as e:
+            print(f"varning: {pid}: ingen hänvisningslinje i {namn} ({e})", flush=True)
     return fig
 
 
@@ -261,6 +295,7 @@ def snittfigur(namn, delar, snitt):
     riktning = np.zeros(3)
     riktning[axel] = -tecken           # kameran står på den bortkapade sidan och tittar in i materialet
     kapade = []
+    steg(f"{namn}: skär {len(delar)} delar")
     for pid, namn_d, s in delar:
         try:
             k = kapa(s, axel, lage, tecken)
@@ -284,16 +319,19 @@ def snittfigur(namn, delar, snitt):
         ytor = snittytor(k, axel, lage)
         poly = None
         T = ram(riktning, upp, c)
-        for f in ytor:
-            p = yta_2d(f, T)
-            if p is not None:
-                poly = p if poly is None else poly.union(p)
-        if poly is not None and not poly.is_empty:
-            fig.snittytor.append((pid, poly, vinklar[i % len(vinklar)]))
-            rp = poly.representative_point()
-            fig.ankare[pid] = [np.array([rp.x, rp.y])]
-        else:
-            fig.ankare[pid] = _ankarpunkter(projicera(k, riktning, upp, c), alla, tol)
+        try:
+            for f in ytor:
+                p = yta_2d(f, T)
+                if p is not None:
+                    poly = p if poly is None else poly.union(p)
+            if poly is not None and not poly.is_empty:
+                fig.snittytor.append((pid, poly, vinklar[i % len(vinklar)]))
+                rp = poly.representative_point()
+                fig.ankare[pid] = [np.array([rp.x, rp.y])]
+            else:
+                fig.ankare[pid] = _ankarpunkter(projicera(k, riktning, upp, c), alla, tol)
+        except Exception as e:
+            print(f"varning: {pid}: snittytan gick inte att streckas i {namn} ({e})", flush=True)
     return fig
 
 
@@ -482,13 +520,14 @@ def main(argv=None):
         if f.exists():
             vyer = json.loads(f.read_text() or "[]")
     riktning = _riktning_ur_kamera(vyer[0]["kamera"]) if vyer and vyer[0].get("kamera") else (-1.0, -1.0, -0.8)
-    figurer = [vyfigur("vy", delar, riktning)]
+    steg(f"{len(delar)} delar inlästa")
+    figurer = [vyfigur("Fig. 1", delar, riktning)]
     snitt = []
     f = cad / "snittvyer.json"
     if f.exists():
         snitt = json.loads(f.read_text() or "[]")
     for s in snitt:
-        fig = snittfigur(s.get("namn", "snitt"), delar, s)
+        fig = snittfigur(f"Fig. {len(figurer) + 1} ({s.get('namn', 'snitt')})", delar, s)
         if fig is not None:
             figurer.append(fig)
     if len(figurer) > 1:
@@ -506,6 +545,7 @@ def main(argv=None):
     ut.parent.mkdir(parents=True, exist_ok=True)
     if a.png_mapp:
         Path(a.png_mapp).mkdir(parents=True, exist_ok=True)
+    steg(f"skriver PDF ({len(texter)} figurer)")
     skriv_pdf(texter, siffror, ut, a.png_mapp)
     namn = {p: n for p, n, _ in delar}
     for pid, _, _ in delar:
