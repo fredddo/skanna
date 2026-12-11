@@ -78,7 +78,7 @@ prj.spara(beskrivning="…", fragor=[{"id": "faste-hal", "text": "…", "markeri
 - **Patentfigurer:** `.venv/bin/python cad/patent.py <projekt> [--delar id,id] [--ut fil.pdf]` → `cad/patentfigurer.pdf`:
   svarta linjer på vit A4 (EPO/PRV-marginaler), dolda kanter borta, Fig. 1 vy, ett snitt per sparat snitt med
   snedstreckade snittytor, sist en detaljförstoring. Inga mått eller text – bara hänvisningssiffror ur
-  `cad/patent.json` (`siffror`: del-id → "10", "30a" …; `detalj`: [x, y, r] i första snittets 2D-ram). Ändra siffrorna
+  `cad/patent.json` (`siffror`: del-id → "10", "30a" …; `benamningar`: del-id → ordet i beskrivningen; `detalj`: [x, y, r] i första snittets 2D-ram). Ändra siffrorna
   där när användaren vill att de ska stämma med beskrivningen; nya delar får nästa lediga jämna tal. Bara STEP-delar
   ritas (skannade nät har inga riktiga kanter). Hur numreringen hänger ihop med byråns text: `PATENTFIGURER.md`.
 - `prj.spara` skriver bara den egna gruppens mått och frågor (fältet `grupp`) – flera skript samsas om `geometri.json`.

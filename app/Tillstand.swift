@@ -151,7 +151,9 @@ final class Runner: ObservableObject {
     @Published var visaDela = false
     @Published var visaPatent = false
     @Published var patentLage: PatentLage?
-    var patentProcess: Process?
+    @Published var patentRader: [PatentRad] = []
+    @Published var patentListaLaddad = false
+    var patentKorning: Process?
     @Published var delKommentarer: [DelKommentar] = []
     @Published var kommentarNal: String?                // kommentaren vars punkt visas som nål i 3D-vyn
     var historikNamn: [String] = []      // vad som ändrats sedan senaste commit (blir rubriken)

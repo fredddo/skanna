@@ -775,24 +775,31 @@ enum Scenarier {
             kolla(run.answers.isEmpty || !run.answers.contains { $0.svar.contains(d.id) }, "delningen ska inte skrivas i svar.json")
         }]),
 
-        s("Projekt ▸ Patentfigurer (PDF) visar förlopp, sedan var PDF:en ligger och siffrorna", [
-            .gor { run.patentLage = nil; run.patentfigurer() },
-            .vanta(0.3), .gor {
-                kolla(run.visaPatent, "rutan ska öppnas direkt")
-                if case .kor = run.patentLage {} else { kolla(false, "förloppet ska visas medan skriptet kör: \(String(describing: run.patentLage))") }
-            },
-            .tills("figurerna klara", 90) { if case .kor = run.patentLage { return false }; return run.patentLage != nil }, .gor {
+        s("Projekt ▸ Patentfigurer …: rutan öppnas utan att rita, siffror och benämningar går att ändra, sedan rita", [
+            .gor { run.patentLage = nil; run.patentRader = []; run.oppnaPatent() },
+            .tills("listan inläst", 20) { !run.patentRader.isEmpty }, .gor {
                 let pdf = projekt.appendingPathComponent("cad/patentfigurer.pdf")
-                guard case .klar(let url, let siffror, _, _) = run.patentLage else {
-                    kolla(false, "patent.py ska lyckas: \(String(describing: run.patentLage))"); return
-                }
-                kolla(run.visaPatent, "rutan ska visas när det är klart")
-                kolla(url == pdf, "rutan ska visa var PDF:en ligger: \(url.path)")
-                kolla((try? Data(contentsOf: pdf))?.starts(with: Array("%PDF".utf8)) == true, "patentfigurer.pdf ska vara en PDF")
-                kolla(siffror.contains { $0.siffra == "10" } && siffror.allSatisfy { !$0.namn.isEmpty }, "rutan ska lista siffrorna med namn: \(siffror)")
-                let fil = json(projekt.appendingPathComponent("cad/patent.json"))["siffror"] as? [String: String] ?? [:]
-                kolla(Set(fil.keys) == Set(siffror.map(\.id)), "listan ska vara den i cad/patent.json: \(fil)")
-                run.visaPatent = false
+                kolla(run.visaPatent, "rutan ska öppnas")
+                kolla(run.patentLage == nil && !finns(pdf), "att öppna rutan ska inte rita något")
+                kolla(run.patentRader.first?.siffra == "10", "listan ska börja på 10: \(run.patentRader)")
+                kolla(run.patentRader.allSatisfy { !$0.benamning.isEmpty }, "varje siffra ska ha en benämning: \(run.patentRader)")
+                guard var r = run.patentRader.first else { return }
+                r.siffra = "30a"; r.benamning = "bärande låda"
+                run.sparaPatentRad(r)
+                let fil = json(projekt.appendingPathComponent("cad/patent.json"))
+                kolla((fil["siffror"] as? [String: String])?[r.id] == "30a", "ändrad siffra ska sparas i patent.json: \(fil)")
+                kolla((fil["benamningar"] as? [String: String])?[r.id] == "bärande låda", "ändrad benämning ska sparas: \(fil)")
+                kolla(run.patentForteckning.contains("30a\tbärande låda"), "förteckningen ska ha den nya raden: \(run.patentForteckning)")
+                run.patentfigurer()
+            },
+            .tills("figurerna ritade", 90) { if case .kor = run.patentLage { return false }; return run.patentLage != nil }, .gor {
+                let cad = projekt.appendingPathComponent("cad")
+                guard case .klar = run.patentLage else { kolla(false, "patent.py ska lyckas: \(String(describing: run.patentLage))"); return }
+                kolla((try? Data(contentsOf: cad.appendingPathComponent("patentfigurer.pdf")))?.starts(with: Array("%PDF".utf8)) == true, "PDF:en ska finnas")
+                let txt = (try? String(contentsOf: cad.appendingPathComponent("patentfigurer-hanvisningar.txt"), encoding: .utf8)) ?? ""
+                kolla(txt.contains("30a\tbärande låda"), "förteckningen ska skrivas bredvid PDF:en med den ändrade raden: \(txt)")
+                kolla(run.patentRader.contains { $0.siffra == "30a" }, "ritningen ska inte skriva över ändrade siffror: \(run.patentRader)")
+                run.visaPatent = false; run.patentLage = nil
             }]),
 
         Scenario(namn: "Vykubens sidor", steg: [.gor {

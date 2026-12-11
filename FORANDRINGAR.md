@@ -6,6 +6,12 @@ och mallar ligger i `~/git/worldforge/local/skanna-v2/`. Den vanliga appen, `loc
 tillfällig mapp.
 
 ## Kort
+- **Patentfigurer: siffrorna får text, och rutan går att öppna utan att rita.** Menyn heter nu **Projekt ▸
+  Patentfigurer …** och visar senaste ritningen (med Öppna PDF / Visa i Finder) och listan *siffra – benämning – del
+  i appen*. Siffran och benämningen (ordet som står i beskrivningen, t.ex. "distansring") ändras direkt i listan och
+  sparas i `cad/patent.json`. Benämningen föreslås ur delnamnet utan numrering och mått. **Kopiera förteckningen** ger
+  förteckningen över hänvisningsbeteckningar till beskrivningen, och varje ritning skriver den också som
+  `cad/patentfigurer-hanvisningar.txt`. Ritningen görs först när du trycker **Rita figurerna**.
 - **Patentfigurer visar vad som händer:** Projekt ▸ Patentfigurer (PDF) öppnar en ruta som visar förloppet steg för steg
   (stora sammanställningar tar ett par minuter; rutan kan stängas och öppnas igen när det är klart, och det går att
   avbryta). När PDF:en är klar visar rutan var den ligger, siffran för varje del, och knapparna Öppna PDF, Visa i

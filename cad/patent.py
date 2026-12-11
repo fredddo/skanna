@@ -22,6 +22,7 @@ Sidan följer EPO regel 46 / PRV: A4 stående, ritytan högst 170 × 262 mm (mar
 import argparse
 import json
 import math
+import re
 import sys
 from pathlib import Path
 
@@ -38,8 +39,8 @@ ETIKETT_LUFT = 9.0               # avstånd mellan ritning och sifferkolumn (mm)
 
 # ---------------------------------------------------------------- geometri
 
-def las_delar(cad, valda=None):
-    from build123d import import_step
+def delar_att_rita(cad, valda=None):
+    """[(id, namn)] för delarna som ritas – utan att läsa STEP (snabbt, för listan i appen)."""
     delar = json.loads((cad / "delar.json").read_text())["delar"]
     dolda = set()
     obj = cad / "objekt.json"
@@ -53,14 +54,17 @@ def las_delar(cad, valda=None):
                 continue
         elif pid in dolda:
             continue
-        f = cad / f"{pid}.step"
-        if not f.exists():
-            continue
-        ut.append((pid, d.get("namn", pid), import_step(str(f))))
+        if (cad / f"{pid}.step").exists():
+            ut.append((pid, d.get("namn", pid)))
     if valda is not None:
         ordn = {p: i for i, p in enumerate(valda)}
         ut.sort(key=lambda t: ordn[t[0]])
     return ut
+
+
+def las_delar(cad, valda=None):
+    from build123d import import_step
+    return [(pid, namn, import_step(str(cad / f"{pid}.step"))) for pid, namn in delar_att_rita(cad, valda)]
 
 
 def punkter(e, n):
@@ -473,29 +477,68 @@ def _riktning_ur_kamera(m):
     return -m[2, :3]
 
 
-def siffror_for(cad, pids):
+def benamning_ur_namn(namn):
+    """Förslag på patentbenämning ur delens namn i appen: "7.1 Bussning borrplatta (×2)" → "bussning borrplatta"."""
+    t = re.sub(r"^\s*\d+(\.\d+)*\s+", "", namn or "")
+    t = re.sub(r"\s*\(×\s*\d+\)", "", t)
+    t = re.sub(r"\s*(Ø|M)\s*\d+([.,]\d+)?\b", "", t)       # mått hör inte hemma i en benämning
+    t = re.sub(r"\s+", " ", t).strip()
+    if t and not (len(t) > 1 and t[:2].isupper()):
+        t = t[0].lower() + t[1:]
+    return t
+
+
+def _siffervarde(v):
+    m = re.match(r"\d+", str(v))
+    return int(m.group()) if m else 0
+
+
+def siffror_for(cad, pids, namn=None):
+    """Läser cad/patent.json och fyller i det som saknas för delarna: siffra (nästa lediga jämna tal) och benämning
+    (ur delnamnet). Befintliga värden skrivs aldrig över."""
+    namn = namn or {}
     path = cad / "patent.json"
     data = json.loads(path.read_text()) if path.exists() else {}
     s = data.setdefault("siffror", {})
-    anvanda = set()
-    for v in s.values():
-        try:
-            anvanda.add(int(str(v).rstrip("abcdefghijklmnopqrstuvwxyz'")))
-        except ValueError:
-            pass
+    b = data.setdefault("benamningar", {})
+    anvanda = {_siffervarde(v) for v in s.values()}
     nasta = 10
-    andrad = False
+    andrad = not path.exists()
     for pid in pids:
-        if pid in s:
-            continue
-        while nasta in anvanda:
-            nasta += 2
-        s[pid] = str(nasta)
-        anvanda.add(nasta)
-        andrad = True
-    if andrad or not path.exists():
+        if pid not in s:
+            while nasta in anvanda:
+                nasta += 2
+            s[pid] = str(nasta)
+            anvanda.add(nasta)
+            andrad = True
+        if pid not in b and pid in namn:
+            b[pid] = benamning_ur_namn(namn[pid])
+            andrad = True
+    if andrad:
         path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n")
     return data
+
+
+def forteckning(data, pids):
+    """Förteckningen över hänvisningsbeteckningar (till beskrivningen): en rad per siffra, i nummerordning. Delar
+    med samma siffra blir en rad."""
+    rader = {}
+    for pid in pids:
+        sf = data["siffror"][pid]
+        rader.setdefault(sf, data.get("benamningar", {}).get(pid, pid))
+    return [(sf, rader[sf]) for sf in sorted(rader, key=lambda v: (_siffervarde(v), str(v)))]
+
+
+def lista(cad, valda, ut):
+    """--lista: ingen ritning – fyller i patent.json och skriver JSON som appens ruta visar."""
+    par = delar_att_rita(cad, valda)
+    namn = dict(par)
+    data = siffror_for(cad, [p for p, _ in par], namn)
+    rader = [{"id": p, "namn": namn[p], "siffra": data["siffror"][p], "benamning": data["benamningar"].get(p, "")}
+             for p, _ in par]
+    pdf = {"sokvag": str(ut), "finns": ut.exists(),
+           "andrad": ut.stat().st_mtime if ut.exists() else None}
+    print(json.dumps({"rader": rader, "pdf": pdf}, ensure_ascii=False))
 
 
 def main(argv=None):
@@ -504,14 +547,19 @@ def main(argv=None):
     ap.add_argument("--delar")
     ap.add_argument("--ut")
     ap.add_argument("--png-mapp")
+    ap.add_argument("--lista", action="store_true", help="rita inget, skriv siffror/benämningar som JSON")
     a = ap.parse_args(argv)
     prj = Path(a.projekt).expanduser().resolve()
     cad = prj / "cad"
     valda = [s for s in a.delar.split(",") if s] if a.delar else None
+    ut = Path(a.ut) if a.ut else cad / "patentfigurer.pdf"
+    if a.lista:
+        lista(cad, valda, ut)
+        return
     delar = las_delar(cad, valda)
     if not delar:
         sys.exit("inga delar med .step att rita")
-    data = siffror_for(cad, [p for p, _, _ in delar])
+    data = siffror_for(cad, [p for p, _, _ in delar], {p: n for p, n, _ in delar})
     siffror = data["siffror"]
 
     vyer = []
@@ -541,14 +589,16 @@ def main(argv=None):
             forsta.cirklar.append((d[0], d[1], d[2], str(nr)))
             figurer.append(detaljfigur("detalj", forsta, *d[:3]))
     texter = [(fig, f"Fig. {i}") for i, fig in enumerate(figurer, 1)]
-    ut = Path(a.ut) if a.ut else cad / "patentfigurer.pdf"
     ut.parent.mkdir(parents=True, exist_ok=True)
     if a.png_mapp:
         Path(a.png_mapp).mkdir(parents=True, exist_ok=True)
     steg(f"skriver PDF ({len(texter)} figurer)")
     skriv_pdf(texter, siffror, ut, a.png_mapp)
+    pids = [p for p, _, _ in delar]
+    txt = ut.with_name(ut.stem + "-hanvisningar.txt")
+    txt.write_text("Hänvisningsbeteckningar\n\n" + "".join(f"{sf}\t{b}\n" for sf, b in forteckning(data, pids)))
     namn = {p: n for p, n, _ in delar}
-    for pid, _, _ in delar:
+    for pid in pids:
         print(f"{siffror[pid]}\t{namn[pid]} ({pid})")
     print(ut)
 
