@@ -11,9 +11,10 @@ Synliga kanter räknas fram med OpenCascades hidden-line removal (samma princip 
 dolda kanter ritas inte. Delarna tas från --delar, annars de som är synliga i appen (objekt.json "dolda") och har en .step.
 
 Hänvisningssiffrorna läses från <projekt>/cad/patent.json {"siffror": {"<del-id>": "10", …}, "detalj": [x, y, r]}.
-Saknas en del där får den nästa lediga jämna tiotal-siffra (10, 12, 14 …) och filen skrivs tillbaka, så att siffrorna
+Saknas en del där får den nästa lediga jämna tal (10, 12, 14 …) och filen skrivs tillbaka, så att siffrorna
 står kvar mellan körningarna och kan ändras för hand till samma siffror som i beskrivningen. En siffror-lista skrivs
 ut sist (del → siffra) för avstämning mot texten.
+Hur numreringen hänger ihop med beskrivningen och byrån: PATENTFIGURER.md.
 
 Sidan följer EPO regel 46 / PRV: A4 stående, ritytan högst 170 × 262 mm (marginal 25 mm uppe och vänster, 15 mm höger,
 10 mm nere), sidnummer "n/N" överst i mitten, siffror ≥ 3,2 mm höga, inga ramar runt ritytan.
