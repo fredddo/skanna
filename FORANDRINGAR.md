@@ -10,8 +10,8 @@ tillfällig mapp.
   marginaler, utan dolda kanter, skuggning, mått eller text. Fig. 1 är en vy, sedan ett tvärsnitt per sparat snitt med
   snedstreckade snittytor (riktningen växlar mellan delar) och sist en detaljförstoring (cirkeln markerad i snittet).
   Delarna får hänvisningssiffror (10, 12 …) med hänvisningslinjer; siffrorna sparas i `cad/patent.json` och går att
-  ändra så att de stämmer med beskrivningen. Ritas ur STEP-soliderna (riktiga kanter), inte ur skanningsnät. Ingen
-  knapp i appen än – be Claude i chatten ta fram dem.
+  ändra så att de stämmer med beskrivningen. Ritas ur STEP-soliderna (riktiga kanter), inte ur skanningsnät. Menyn
+  **Projekt ▸ Patentfigurer (PDF)** ritar de synliga delarna till `cad/patentfigurer.pdf` och öppnar den.
 - **Sparade snitt följer med i delningar:** snitten (cad/snittvyer.json) ligger bredvid de sparade vyerna i webbvisaren,
   märkta ✂. Klick visar snittet – modellen klipps där och snittytorna fylls snedstreckat, kameran går dit snittet
   sparades – klick igen tar bort det. En sparad vy som hade ett snitt visar det också. Klick och mätning träffar bara

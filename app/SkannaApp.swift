@@ -45,6 +45,7 @@ struct SkannaApp: App {
                     .disabled(run.imageCount == 0)
                 Divider()
                 Button("Referensark (PDF)") { run.printSheet() }
+                Button("Patentfigurer (PDF)") { run.patentfigurer() }.disabled(run.parts.isEmpty)
             }
             CommandGroup(after: .toolbar) {
                 Section {

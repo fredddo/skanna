@@ -933,4 +933,41 @@ final class Runner: ObservableObject {
         else { toast = "Referensarket saknas i appen" }
     }
     func request(_ view: String) { viewRequest = ViewRequest(name: view) }
+
+    /// Öppnar en färdig fil (PDF); testerna byter ut den så att inget program startas.
+    static var oppnaFil: (URL) -> Void = { NSWorkspace.shared.open($0) }
+
+    /// Projekt ▸ Patentfigurer (PDF): cad/patent.py ritar de synliga delarna som patentritning (svart på vit A4, vy +
+    /// sparade snitt snedstreckade + detalj, bara hänvisningssiffror ur cad/patent.json) → cad/patentfigurer.pdf.
+    func patentfigurer() {
+        guard let project = output, let cad = cadFolder else { return }
+        let ids = parts.filter { !hidden.contains($0.id) }.map(\.id)
+        guard !ids.isEmpty else { toast = "Inga synliga delar att rita"; return }
+        toast = "Ritar patentfigurer …"
+        let ut = cad.appendingPathComponent("patentfigurer.pdf")
+        let p = Process()
+        p.executableURL = Hem.url.appendingPathComponent(".venv/bin/python")
+        p.arguments = [Hem.url.appendingPathComponent("cad/patent.py").path, project.path,
+                       "--delar", ids.joined(separator: ","), "--ut", ut.path]
+        var env = ProcessInfo.processInfo.environment
+        env["SKANNA_HEM"] = Hem.url.path
+        p.environment = env
+        let pipe = Pipe()
+        p.standardOutput = pipe; p.standardError = pipe
+        p.terminationHandler = { [weak self] proc in
+            let out = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+            DispatchQueue.main.async {
+                guard let self else { return }
+                let last = out.split(separator: "\n").last.map(String.init)?.trimmingCharacters(in: .whitespaces) ?? ""
+                if proc.terminationStatus == 0, FileManager.default.fileExists(atPath: ut.path) {
+                    self.toast = "Patentfigurer klara – siffrorna ändras i cad/patent.json"
+                    Runner.oppnaFil(ut)
+                } else {
+                    self.buildLog = out
+                    self.buildError = "Patentfigurerna gick inte att rita: " + last
+                }
+            }
+        }
+        do { try p.run() } catch { toast = "Kunde inte starta patentfigurerna: \(error.localizedDescription)" }
+    }
 }
