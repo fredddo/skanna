@@ -6,6 +6,10 @@ och mallar ligger i `~/git/worldforge/local/skanna-v2/`. Den vanliga appen, `loc
 tillfällig mapp.
 
 ## Kort
+- **Claude kan prata med appen via MCP:** `mcp.sh` är en MCP-server mot Skanna-motorn – läsa och vänta på dina
+  meddelanden, svara i trådar med läge, lägga frågor med måttmarkering och bygga, per projekt. Koppla in med
+  `claude mcp add -s user skanna -- ~/git/worldforge/local/skanna-v2/mcp.sh` (se AGENT.md). `meddela.py`/`bevaka.sh`
+  fungerar som förut, och båda kan användas på samma projekt samtidigt.
 - **Patentfigurer: siffrorna får text, och rutan går att öppna utan att rita.** Menyn heter nu **Projekt ▸
   Patentfigurer …** och visar senaste ritningen (med Öppna PDF / Visa i Finder) och listan *siffra – benämning – del
   i appen*. Siffran och benämningen (ordet som står i beskrivningen, t.ex. "distansring") ändras direkt i listan och

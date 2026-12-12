@@ -45,6 +45,9 @@ Alla anrop: JSON, header `X-Skanna-Nyckel`. `projekt` = projektmappens sökväg.
 | `POST /v1/bygg` `{projekt}` | köar ett bygge → `{"begaran": n}`; begäranden under ett pågående bygge slås ihop |
 | `GET /v1/bygg?projekt=` | `{"kor", "klar_till", "kod", "logg"}`; begäran n är klar när `klar_till ≥ n` |
 | `GET /v1/vanta?projekt=&sedan=&sek=` | väntar (högst `sek`) på användarmeddelanden nyare än `sedan` |
+| `POST /v1/claude` `{projekt, mottaget?, status?, status_text?, trad?, trad_status?, titel?, svar?, svar_pa?, klar?}` | Claudes sida: samma som `meddela.py` (`cad/chatt.py`) |
+| `GET /v1/trad?projekt=&tid=` | trådens id för ett meddelande (användarens eller Claudes) |
+| `POST /v1/fraga` `{projekt, fraga}` / `POST /v1/fraga/besvarad` `{projekt, id, besvarad}` | fråga med markering i `geometri.json` |
 
 ## Steg
 1. **Motorn under dagens Mac-app** (detta steg, 2026-11-24): `cad/lagring.py`, `motor/`, appen startar motorn som
@@ -54,6 +57,8 @@ Alla anrop: JSON, header `X-Skanna-Nyckel`. `projekt` = projektmappens sökväg.
    måttinmatning ("−", ° och decimaler), testinstansen som såg de riktiga skanningarna, död kod.
 2. **Webbvy** med visning, mätning och chatt (fungerar på surfplattan), serverad av motorn på en fast port med nyckel.
 3. **Redigering i webben** (mått, handtag, utskrift, import); Claude via MCP mot motorn i stället för filbevakning.
+   MCP-delen klar 2026-12-12: `mcp.sh` → `motor/mcp.py` (tunn stdio-adapter, egen motor i processen), chattlogiken
+   flyttad till `cad/chatt.py` som både `meddela.py` och motorn använder. Se AGENT.md, "MCP".
 4. **Mac-appen bantas** till Capture om webben räcker; annars lever båda gränssnitten på samma motor.
 
 ## Inte gjort i steg 1
@@ -62,3 +67,4 @@ Alla anrop: JSON, header `X-Skanna-Nyckel`. `projekt` = projektmappens sökväg.
 - Appens egna visningsfiler (`objekt.json`, `vyer.json`, `snittvyer.json`, `stangda-*.json`, ritningar) skrivs fortfarande
   direkt av appen – bara appen skriver dem.
 - Claude använder fortfarande `meddela.py`/`bevaka.sh` (nu med lås och innehållsbaserad bevakning), inte motorns API.
+  (Steg 3: MCP-servern finns nu; filprotokollet lever kvar parallellt.)

@@ -203,8 +203,35 @@ Titta först på **bilden** (vyn med strecken, magenta), läs sedan JSON:en:
 - Svara kort hur du tolkade strecket (t.ex. "spår 3 mm brett längs kurvan på yta 4, 2 mm djupt") så att användaren kan
   rätta. Användaren kan klicka på miniatyren i tråden för att se ritningen från samma kamera igen.
 
+## MCP: chatt och byggen via motorn (alternativ till meddela.py/bevaka.sh)
+`mcp.sh` är en MCP-server (stdio) ovanpå Skanna-motorn (`motor/mcp.py` → motorns HTTP-API → `cad/chatt.py`,
+`cad/lagring.py`, `bygg_projekt.sh`). Varje verktyg tar `projekt` = projektmappens absoluta sökväg, så en session per
+modell och en server för alla projekt. Filprotokollet fungerar parallellt och skriver samma filer under samma lås.
+
+Koppla in (en gång, gäller alla sessioner; befintliga sessioner måste startas om för att se verktygen):
+```
+claude mcp add -s user skanna -- ~/git/worldforge/local/skanna-v2/mcp.sh
+```
+Servern startar en egen motor i samma process (slumpad port och nyckel på 127.0.0.1); den samsas med appens motor via
+projektets låsfiler. `SKANNA_MOTOR_URL` + `SKANNA_MOTOR_NYCKEL` = använd en redan startad motor i stället.
+
+| Verktyg | Motsvarar |
+|---|---|
+| `vanta_pa_meddelanden(projekt, sek=240)` | `bevaka.sh <projekt>` + `--mottaget`: blockerar tills användaren skriver (long-poll, högst 3400 s), returnerar och kvitterar meddelandena; `timeout: true` = inget kom, anropa igen |
+| `las_meddelanden(projekt)` | okvitterade meddelanden direkt, kvitterade; varje post har `trad_id` |
+| `svara(projekt, text, svar_pa?, trad_status?, titel?)` | `--svar … --svar-pa TID` (+ `--trad <rot> --status`; roten slås upp ur `svar_pa`) |
+| `satt_trad(projekt, trad, status, titel?)` | `--trad TID --status arbetar/fraga/klar` (trad får vara valfri tid i tråden) |
+| `satt_status(projekt, arbetar/klar, text)` | `--status arbetar "…"` / `--klar "…"` |
+| `lagg_fraga(projekt, id, text, markering, titel?)` | fråga i `geometri.json` (grupp `claude`) med markering, tråden i läget fraga |
+| `fraga_besvarad(projekt, id)` | `besvarad: true` |
+| `las_projekt(projekt)` | geometri.json (mått, frågor), delar.json, användarens mått, Claudes status/trådar, antal okvitterade |
+| `bygg(projekt)` / `byggstatus(projekt)` | `bygg_projekt.sh` i motorns kö; kod och slutet av loggen |
+
+Arbetsgången är densamma som nedan: `vanta_pa_meddelanden` i stället för `bevaka.sh`, svara i varje tråd, `bygg`, och
+vänta igen. Del-skripten skriver och läser du fortfarande som filer.
+
 ## Arbetsgång
-1. Bevaka i bakgrunden: `bevaka.sh` (alla projekt) eller `bevaka.sh <projekt>` (Bash `run_in_background`); starta om efteråt.
+1. Bevaka i bakgrunden (eller `vanta_pa_meddelanden` via MCP, se ovan): `bevaka.sh` (alla projekt) eller `bevaka.sh <projekt>` (Bash `run_in_background`); starta om efteråt.
    Bevakningen avslutar direkt om det finns meddelanden som du inte kvitterat (`tid` > `mottaget` i claude.json), också
    sådana som kom medan du arbetade – kvittera därför alltid med `meddela.py … --mottaget` när du läst dem.
 2. Läs nya svar (`tid` > `mottaget`), titta på bilagor, uppdatera parametrar (källa → `uppmätt`), sätt `besvarad: true`.

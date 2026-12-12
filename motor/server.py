@@ -18,6 +18,7 @@ HEM = Path(os.environ.get("SKANNA_HEM") or Path(__file__).resolve().parent.paren
 sys.path.insert(0, str(HEM / "cad"))
 import lagring  # noqa: E402
 import dela  # noqa: E402
+import chatt  # noqa: E402
 
 VERSION = 1
 # filer i cad/ som /v1/fil och /v1/json får skriva (gränssnittets delade filer)
@@ -119,7 +120,8 @@ def projekt_info(q, _b):
     cad = p / "cad"
     ut = {"projekt": str(p)}
     for namn, fil, std in (("geometri", "geometri.json", None), ("delar", "delar.json", None),
-                           ("claude", "claude.json", None), ("projektfil", "../projekt.json", None)):
+                           ("claude", "claude.json", None), ("projektfil", "../projekt.json", None),
+                           ("parametrar_anvandare", "parametrar-anvandare.json", {})):
         try:
             ut[namn] = lagring.las_json(cad / fil, std)
         except lagring.Trasig as e:
@@ -253,6 +255,37 @@ def vanta(q, _b):
         time.sleep(0.5)
 
 
+# ---- Claudes sida av chatten (MCP, motor/mcp.py; samma logik som cad/meddela.py) -----------------------------------
+def claude_post(_q, b):
+    p = _projekt(b.get("projekt"))
+    arg = {k: b[k] for k in ("mottaget", "status", "status_text", "trad", "trad_status", "titel", "svar", "svar_pa", "klar")
+           if b.get(k) is not None}
+    for k, v in arg.items():
+        if not isinstance(v, str) and not (k == "mottaget" and v is True):
+            raise Fel(400, f"{k} ska vara text")
+    return chatt.meddela(p / "cad", **arg)
+
+
+def trad_get(q, _b):
+    p = _projekt(q.get("projekt"))
+    if not q.get("tid"):
+        raise Fel(400, "tid saknas")
+    return {"trad": chatt.trad_rot(p / "cad", q["tid"])}
+
+
+def fraga_post(_q, b):
+    p = _projekt(b.get("projekt"))
+    return {"fraga": chatt.lagg_fraga(p / "cad", b.get("fraga"))}
+
+
+def fraga_besvarad(_q, b):
+    p = _projekt(b.get("projekt"))
+    try:
+        return {"fraga": chatt.fraga_besvarad(p / "cad", b.get("id"), b.get("besvarad", True))}
+    except KeyError as e:
+        raise Fel(404, e.args[0])
+
+
 # ---- delning (PLAN-webbvisare.md) ---------------------------------------------------------------------------------
 _anrop = threading.local()      # porten för det pågående anropet (för lokal_lank)
 
@@ -353,6 +386,10 @@ ROUTES = {
     ("POST", "/v1/bygg"): bygg_post,
     ("GET", "/v1/bygg"): bygg_get,
     ("GET", "/v1/vanta"): vanta,
+    ("POST", "/v1/claude"): claude_post,
+    ("GET", "/v1/trad"): trad_get,
+    ("POST", "/v1/fraga"): fraga_post,
+    ("POST", "/v1/fraga/besvarad"): fraga_besvarad,
     ("POST", "/v1/dela"): dela_post,
     ("POST", "/v1/dela/aterkalla"): dela_aterkalla,
     ("POST", "/v1/dela/uppdatera"): dela_uppdatera,
