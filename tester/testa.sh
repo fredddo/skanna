@@ -70,6 +70,12 @@ else
   nej "UI-testerna kompilerar inte"; grep -E "error" "$TMP/ui.txt" | head -20
 fi
 
+if [[ -z "${1:-}" || "${1:-}" == "fönster" ]]; then
+  steg "6. Appens riktiga fönster"
+  if tester/fonster/kor.sh "$BYGG" "$FIXTUR" >"$TMP/fonster.txt" 2>&1; then ok "långt objektträd i fem fönsterhöjder"
+  else nej "fönstertestet underkänt"; tail -10 "$TMP/fonster.txt"; fi
+fi
+
 echo
 if [[ $fel -eq 0 ]]; then print -P "%F{green}Alla tester godkända.%f"; else print -P "%F{red}Tester underkända.%f"; fi
 exit $fel

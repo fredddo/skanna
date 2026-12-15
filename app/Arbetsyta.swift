@@ -106,8 +106,23 @@ struct Workspace: View {
     // MARK: 3D-vyn med svävande paneler
 
     private var canvas: some View {
+        // Allt som svävar ligger i en overlay: det får vyns storlek men kan aldrig ändra den. (Låg det bredvid viewer i en
+        // ZStack och blev en halv punkt för högt växte vyn, då växte objektlistans maxhöjd, och så vidare – AppKit
+        // avbröt layouten med ett undantag och appen kraschade när trädet fälldes ut.)
+        viewer
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay(alignment: .topLeading) { svavande }
+        // inforutan likaså: hur hög den än blir kan den inte trycka ut toppraden eller chatten ur fönstret
+        .overlay(alignment: .bottomLeading) {
+            if !run.dolPaneler { Inspector(run: run, yta: canvasStorlek, toChat: { rightTab = 0 }).padding(10) }
+        }
+        .clipped()
+        .onGeometryChange(for: CGSize.self, of: { $0.size }) { canvasStorlek = $0 }
+    }
+
+    /// Verktygsraden, objektträdet, sparade vyer m.m. ovanpå 3D-vyn.
+    private var svavande: some View {
         ZStack(alignment: .topLeading) {
-            viewer
             if let m = run.mattInmatning {
                 MattRuta(run: run, m: m)
                     .fixedSize()
@@ -121,7 +136,7 @@ struct Workspace: View {
                         if showTree {
                             // listan får aldrig bli högre än vyn (verktygsraden ~40, panelens rubrik/knappar ~90, marginaler)
                             ObjektPanel(run: run, hide: { withAnimation { showTree = false } }, listHojd: $objektHojd,
-                                        maxHojd: canvasStorlek.height > 0 ? canvasStorlek.height - 160 : .infinity)
+                                        maxHojd: canvasStorlek.height > 0 ? (canvasStorlek.height - 164).rounded(.down) : .infinity)
                                 .frame(width: CGFloat(objektBredd))
                                 .overlay(alignment: .trailing) { BreddHandtag(bredd: $objektBredd) }
                                 .transition(.move(edge: .leading).combined(with: .opacity))
@@ -170,14 +185,6 @@ struct Workspace: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing).padding(12)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        // inforutan ligger ovanpå vyn och påverkar inte layouten: hur hög den än blir kan den inte trycka ut
-        // toppraden eller chatten ur fönstret
-        .overlay(alignment: .bottomLeading) {
-            if !run.dolPaneler { Inspector(run: run, yta: canvasStorlek, toChat: { rightTab = 0 }).padding(10) }
-        }
-        .clipped()
-        .onGeometryChange(for: CGSize.self, of: { $0.size }) { canvasStorlek = $0 }
     }
 
     private var viewer: some View {

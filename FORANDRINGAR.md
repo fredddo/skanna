@@ -6,6 +6,9 @@ och mallar ligger i `~/git/worldforge/local/skanna-v2/`. Den vanliga appen, `loc
 tillfällig mapp.
 
 ## Kort
+- **Rättat: appen kraschade när objektträdet fälldes ut** (med pilen eller genom dubbelklick i modellen). När trädet blev
+  så långt att panelen nådde sin maxhöjd gjorde panelen 3D-vyn högre, då fick panelen bli högre, och så vidare tills macOS
+  avbröt. Panelerna ligger nu ovanpå 3D-vyn och kan inte ändra dess storlek. Ett nytt test kör appens riktiga fönster.
 - **Claude kan prata med appen via MCP:** `mcp.sh` är en MCP-server mot Skanna-motorn – läsa och vänta på dina
   meddelanden, svara i trådar med läge, lägga frågor med måttmarkering och bygga, per projekt. Koppla in med
   `claude mcp add -s user skanna -- ~/git/worldforge/local/skanna-v2/mcp.sh` (se AGENT.md). `meddela.py`/`bevaka.sh`
