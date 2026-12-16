@@ -88,6 +88,7 @@ extension Runner {
     }
 
     private func restoreState(_ b: Ogonblick, message: String) {
+        stoppaAnimation()
         let current = captureState()
         undoPaused = true
         defer { undoPaused = false; undoStable = captureState(); undoBurst = nil }

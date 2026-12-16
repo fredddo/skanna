@@ -292,13 +292,14 @@ struct Workspace: View {
             case "p": run.tool = .peka
             case "e": if run.spelar { run.spelar = false } else { withAnimation { run.explode = run.explode > 0 ? 0 : 1 } }
             case "a":
-                if run.spelar { run.spelar = false } else if run.snapped == nil { if run.explode == 0 { run.explode = 1 }; run.spelar = true }
+                if run.spelarAnimation != nil { run.stoppaAnimation() } else if run.spelar { run.spelar = false } else if run.snapped == nil { if run.explode == 0 { run.explode = 1 }; run.spelar = true }
             case "x": run.sectionOn.toggle(); run.snittPlaceras = run.sectionOn
             case "r": run.resetLayout()
             case "o": withAnimation { showTree.toggle() }
             case "z": run.request("Valt")
             default:
                 if e.keyCode == 53 {   // Esc: rensa val och mätning (fotoläget har egen Esc-knapp)
+                    if run.spelarAnimation != nil { run.stoppaAnimation(); return nil }
                     if run.spelar { run.spelar = false; return nil }
                     if run.tool == .rita, run.ritning != nil { run.kastaRitning(); return nil }
                     if run.tool == .peka, !run.pekpunkter.isEmpty { run.pekpunkter = []; run.traff = nil; run.info = nil; return nil }
@@ -353,7 +354,7 @@ struct ToolBar: View {
                     .buttonStyle(.borderless).disabled(run.snapped != nil)
                     .tips(run.spelar ? "Stoppa (A, Esc)" : "Spela upp (A): ihop ↔ isär i en loop tills du stoppar")
             }
-            if !run.offsets.isEmpty || !run.sprangOffsets.isEmpty || run.explode > 0 {
+            if !run.offsets.isEmpty || !run.sprangOffsets.isEmpty || run.explode > 0 || run.spelarAnimation != nil {
                 Button { withAnimation { run.resetLayout() } } label: { Image(systemName: "arrow.down.forward.and.arrow.up.backward") }
                     .buttonStyle(.borderless).tips("Lägg tillbaka allt (R)")
             }

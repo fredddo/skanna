@@ -24,6 +24,7 @@ struct ContentView: View {
         .sheet(isPresented: $run.showShortcuts) { ShortcutsSheet() }
         .sheet(isPresented: $run.visaDela) { DelaVy(run: run) }
         .sheet(isPresented: $run.visaPatent) { PatentVy(run: run) }
+        .sheet(item: $run.animUtkast) { AnimationsRuta(run: run, $0) }
         .onAppear {
             run.refreshScans()
             if !UserDefaults.standard.bool(forKey: "harSettValkommen") {

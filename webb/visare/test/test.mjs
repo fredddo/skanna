@@ -16,6 +16,7 @@ import { byggBVH, stralBVH, stralMotModell, triangelTraff } from "../js/stralar.
 import { fastKandidater, fastpunkter, kantKandidater, matFaste, matt, tal, ytInfo } from "../js/matt.js";
 import { Kamera } from "../js/kamera.js";
 import { harledKanter } from "../js/kanter.js";
+import { animFlytt, animKamera, animLage, kameraAndrad, kameraRor, lasAnimationer } from "../js/animation.js";
 import { kameraFranVy, klippFranSnitt, lasSnitt, lasVyer, SIDOR, sidMatris } from "../js/vykub.js";
 
 const HAR = dirname(fileURLToPath(import.meta.url));
@@ -515,6 +516,45 @@ test("sparad vy från appen → samma kamera i visaren", () => {
   lika([...vyer[0].dolda], ["lock"]);
   lika([...vyer[0].flytt], [["lada", [1, 2, 3]]]);
   lika(vyer[0].t, 1);
+});
+
+test("animation: flyttar mellan sparade vyer (samma fall som appens svit)", () => {
+  const kam = (x) => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, 0, 100, 1];
+  const vy = (id, flyttade, x = 0) => ({ id, namn: id, kamera: kam(x), mal: [x, 0, 0], flyttade });
+  const vyer = lasVyer({ vyer: [vy("a", { lock: [0, 0, 30] }), vy("b", { insats: [10, 0, 0] }), vy("c", {})] });
+  const las = (o) => lasAnimationer({ animationer: [{ id: "x", namn: "Prov", paus: 1, steg: [{ vy: "a", sek: 2 }, { vy: "b", sek: 2 }], ...o }] }, vyer);
+  const a = las({})[0];
+  const vid = (t, k, an = a) => animFlytt(an, t).get(k) || [0, 0, 0];
+  nara(vid(0, "lock"), [0, 0, 30]); nara(vid(1, "lock"), [0, 0, 30]);             // paus i första läget
+  nara(vid(1.5, "lock"), [0, 0, 30 * (1 - 0.15625)]);                             // smoothstep(0,25)
+  nara(vid(2, "lock"), [0, 0, 15]); nara(vid(2, "insats"), [5, 0, 0]);            // saknad del = noll, åt båda hållen
+  nara(vid(3.5, "insats"), [10, 0, 0]); nara(vid(3.5, "lock"), [0, 0, 0]);        // paus i andra läget
+  nara(vid(5, "lock"), [0, 0, 15]); nara(vid(6, "lock"), [0, 0, 30]);             // tillbaka, och nytt varv
+  // runt: a → b → a, en paus per varv
+  const r = las({ lage: "runt" })[0];
+  nara(vid(3, "insats", r), [10, 0, 0]); nara(vid(5, "lock", r), [0, 0, 30]);
+  // tre vyer: mitten passeras utan stopp, tiden fördelas efter stegen
+  const tre = las({ paus: 0, steg: [{ vy: "a", sek: 1 }, { vy: "b", sek: 3 }, { vy: "c", sek: 9 }] })[0];
+  lika(animLage(tre, 2), { fran: 1, till: 2, u: 1 / 3 });
+  // borttagen vy hoppas över; med färre än två kvar finns animationen inte
+  lika(las({ steg: [{ vy: "a", sek: 2 }, { vy: "borta", sek: 2 }, { vy: "b", sek: 2 }] })[0].steg.map((s) => s.vy.id), ["a", "b"]);
+  lika(las({ steg: [{ vy: "a", sek: 2 }, { vy: "borta", sek: 2 }] }).length, 0);
+  // äldre paket, skräp och orimliga tider
+  lika(lasAnimationer({ vyer: [] }, vyer), []); lika(lasAnimationer({ animationer: "x" }, vyer), []);
+  lika(lasAnimationer({ animationer: [null, 3, {}] }, vyer), []);
+  const s = las({ paus: -5, steg: [{ vy: "a" }, { vy: "b", sek: 1e9 }] })[0];
+  lika([s.paus, s.steg[0].sek, s.steg[1].sek], [0, 2, 60]);
+});
+
+test("animation: kameran rör sig bara när vyerna skiljer sig, kortaste vägen, och släpps när man vrider", () => {
+  const v = (id, yaw, dist) => ({ id, flytt: new Map(), kamera: { yaw, pitch: 0.5, dist, target: [0, 0, 0] } });
+  const a = { steg: [{ vy: v("a", 3, 100), sek: 2 }, { vy: v("b", -3, 400), sek: 2 }], paus: 0, runt: false };
+  sant(kameraRor(a)); sant(!kameraRor({ ...a, kameraFast: true }));
+  sant(!kameraRor({ ...a, steg: [a.steg[0], a.steg[0]] }));
+  const m = animKamera(a, 1);
+  nara(m.yaw, Math.PI, 1e-9, "över ±180°, inte hela varvet"); nara(m.dist, 200, 1e-9);
+  const k = new Kamera(); Object.assign(k, m, { target: [...m.target] });
+  sant(!kameraAndrad(k, m)); k.vrid(3, 0); sant(kameraAndrad(k, m));
 });
 
 test("vykuben: rätt sida vetter mot kameran och texten står rätt", () => {

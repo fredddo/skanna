@@ -99,11 +99,18 @@ final class Runner: ObservableObject {
     @Published var traff: Traff?                         // vald del/yta/kant/punkt (verktyget Välj/Peka)
     @Published var info: Info?                           // mått på det valda (inspektören)
     @Published var matning: Matning?                     // verktyget Mät
-    @Published var explode: Double = 0 { didSet { if explode != oldValue { noteChange("Sprängvy") }; if explode == 0 { spelar = false } } }   // 0 = ihop, 1 = helt isärdraget
+    @Published var explode: Double = 0 { didSet { if explode != oldValue { noteChange("Sprängvy") }; if explode == 0 { spelar = false } else { stoppaAnimation() } } }   // 0 = ihop, 1 = helt isärdraget
     @Published var offsets: [String: SIMD3<Double>] = [:] { didSet { if offsets != oldValue { noteChange("Flytta") } } }
     /// Flytt gjord i sprängvyn: läggs till isärdragningen och skalas med reglaget, så den följer med ihop ↔ isär.
     @Published var sprangOffsets: [String: SIMD3<Double>] = [:] { didSet { if sprangOffsets != oldValue { noteChange("Flytta i sprängvyn") } } }
     @Published var spelar = false
+    // Animationer mellan sparade vyer (Animation.swift, cad/animationer.json)
+    @Published var animationer: [VyAnimation] = []
+    @Published var spelarAnimation: String?              // id för den som spelas
+    @Published var animUtkast: AnimUtkast?               // rutan där en animation görs eller ändras
+    var animBana: AnimBana?                              // det som spelas, uträknat vid start
+    var animFlytt: [String: SIMD3<Double>]?              // delarnas flytt just nu under uppspelningen
+    var vyStamp: [String: Date] = [:]                    // när vyer.json/animationer.json senast lästes
     @Published var kanslighet: Kanslighet?               // vad som ändras när ett mått ändras (bakgrundsbygge)
     @Published var kanslighetKor = false
     @Published var mattInmatning: MattInmatning?          // inmatningsrutan vid ett måtthandtag
@@ -211,6 +218,7 @@ final class Runner: ObservableObject {
 
     private func projectChanged() {
         undoPaused = true
+        stoppaAnimation(behall: false); animUtkast = nil; vyer = []; animationer = []
         defer { resetUndo() }
         let ov = loadObjektVisning()
         objektOrdning = ov.ordning; egnaNamn = ov.namn; borttagna = Set(ov.borttagna ?? []); fokusTrad = nil
@@ -220,8 +228,7 @@ final class Runner: ObservableObject {
         traff = nil; info = nil; matning = nil; explode = 0; offsets = [:]; sprangOffsets = [:]; spelar = false; underObjekt = [:]
         kanslighetProc?.terminate(); kanslighetProc = nil; kanslighet = nil; kanslighetKor = false; mattInmatning = nil; relParam = nil
         snittPlaceras = false; snittBegaran = nil; vyBegaran = nil
-        vyer = cadFolder.flatMap { try? Data(contentsOf: $0.appendingPathComponent("vyer.json")) }
-            .flatMap { try? JSONDecoder().decode([SparadVy].self, from: $0) } ?? []
+        laddaVyer(tvinga: true)
         snittvyer = cadFolder.flatMap { try? Data(contentsOf: $0.appendingPathComponent("snittvyer.json")) }
             .flatMap { try? JSONDecoder().decode([SparadSnitt].self, from: $0) } ?? []
         fargschema = output.flatMap { UserDefaults.standard.string(forKey: "farg:" + $0.path) }.flatMap(Fargschema.init(rawValue:))
@@ -563,11 +570,12 @@ final class Runner: ObservableObject {
     /// Anropas av 3D-vyn (begäran "spara-vy") med kameran, ev. snitt och en ögonblicksbild av canvasen.
     func saveVy(kamera: [Double], mal: [Double], snitt: SparadSnitt?, foto: String? = nil, bild: NSImage?) {
         guard let f = cadFolder else { return }
+        laddaVyer()
         let fmt = DateFormatter(); fmt.dateFormat = "yyyyMMdd-HHmmss"
         var id = "vy-" + fmt.string(from: Date()), n = 2
         while vyer.contains(where: { $0.id == id }) { id = "vy-\(fmt.string(from: Date()))-\(n)"; n += 1 }
         let v = SparadVy(id: id, namn: "Vy \(vyer.count + 1)", tid: isoNu(), kamera: kamera, mal: mal, dolda: hidden.sorted(),
-                         flyttade: offsets.mapValues { [$0.x, $0.y, $0.z] }, explode: explode, opacitet: partOpacity,
+                         flyttade: (animFlytt ?? offsets).mapValues { [$0.x, $0.y, $0.z] }, explode: explode, opacitet: partOpacity,
                          fargschema: fargschema.rawValue, snitt: snitt, foto: foto,
                          sprangflyttade: sprangOffsets.isEmpty ? nil : sprangOffsets.mapValues { [$0.x, $0.y, $0.z] },
                          spelar: spelar && explode > 0 ? true : nil)
@@ -599,6 +607,7 @@ final class Runner: ObservableObject {
 
     /// Gå till en sparad vy: lager, flytt, explode, opacitet, färger och snitt här; kameran i 3D-vyn.
     func showVy(_ v: SparadVy) {
+        stoppaAnimation(behall: false)
         noteChange("Visa \(v.namn)")
         hidden = Set(v.dolda)
         offsets = v.flyttade.compactMapValues { $0.count == 3 ? SIMD3($0[0], $0[1], $0[2]) : nil }
@@ -612,12 +621,23 @@ final class Runner: ObservableObject {
         if v.foto == nil && snapped != nil { request("lämna-foto") }
         vyBegaran = v
     }
+    /// Animationer som använder vyn behåller sina andra steg; med färre än två kvar går de inte att spela.
     func deleteVy(_ id: String) {
+        laddaVyer()
+        let hor = animationer(med: id)
+        if let n = vyer.first(where: { $0.id == id })?.namn, !hor.isEmpty {
+            let kvar = vyer.filter { $0.id != id }
+            let stopp = hor.filter { $0.finns(i: kvar).count < 2 }
+            toast = "\(n) borttagen. " + (stopp.isEmpty ? "Den hoppas nu över i " + hor.map(\.namn).joined(separator: ", ")
+                : "Går inte längre att spela: " + stopp.map(\.namn).joined(separator: ", "))
+        }
+        if let s = spelarAnimation, hor.contains(where: { $0.id == s }) { stoppaAnimation() }
         vyer.removeAll { $0.id == id }
         if let dir = vyBilder { try? FileManager.default.removeItem(at: dir.appendingPathComponent(id + ".png")) }
         writeVyer()
     }
     func renameVy(_ id: String, _ namn: String) {
+        laddaVyer()
         guard let i = vyer.firstIndex(where: { $0.id == id }), !namn.trimmingCharacters(in: .whitespaces).isEmpty else { return }
         vyer[i].namn = namn; writeVyer()
     }
@@ -625,6 +645,7 @@ final class Runner: ObservableObject {
         guard let f = cadFolder else { return }
         let enc = JSONEncoder(); enc.outputFormatting = [.prettyPrinted, .withoutEscapingSlashes, .sortedKeys]
         if let d = try? enc.encode(vyer) { try? d.write(to: f.appendingPathComponent("vyer.json"), options: .atomic) }
+        laddaVyer()
     }
 
     /// Spara en snittvy (anropas av 3D-vyn med aktuellt plan och kamera när arbetsytan begär "spara-snitt").
@@ -655,7 +676,7 @@ final class Runner: ObservableObject {
     }
 
     /// Nollställ tillfällig flytt och isärdragning.
-    func resetLayout() { offsets = [:]; sprangOffsets = [:]; explode = 0 }
+    func resetLayout() { stoppaAnimation(behall: false); offsets = [:]; sprangOffsets = [:]; explode = 0 }
 
     func toggle(_ id: String) { if hidden.contains(id) { hidden.remove(id) } else { hidden.insert(id) } }
 
@@ -735,6 +756,7 @@ final class Runner: ObservableObject {
     }
 
     func reloadCad(onlyIfChanged: Bool = false) {
+        if onlyIfChanged { laddaVyer() }
         guard let folder = cadFolder else { cad = nil; cadModel = nil; parts = []; claude = nil; answers = []; photos = []; return }
         let json = folder.appendingPathComponent("geometri.json")
         let stl = folder.appendingPathComponent("modell-cad.stl")

@@ -253,6 +253,22 @@ CLI: `skanna` (video/fotomapp → modell; `--ordning sekventiell` för vridskiva
   skriver `status` (ok | fel: …) – svara bara kort. Står det `fel` eller saknas del-skript: gör ändringen i skriptet själv.
 - **Snittvyer:** `cad/snittvyer.json` – sparade snitt (`axel` 0/1/2 = X/Y/Z, `lage` mm, `tecken`, kamera). Hänvisar
   användaren till ett snitt ("se snittet Y = −2,2") finns planet där.
+- **Sparade vyer:** `cad/vyer.json` – lista med `id`, `namn`, `kamera` (4×4, kolumnvis), `mal`, `dolda`, `flyttade`
+  (`{"del-id": [x, y, z]}` i mm, eller `"del#kropp"` för en enskild kropp), `explode`, `opacitet`, `fargschema`, `tid`.
+  Appen läser om filen inom ett par sekunder. Skriv hela filen på en gång (tillfällig fil + byt namn).
+- **Animationer mellan sparade vyer:** `cad/animationer.json`. Vill användaren se en rörelse (borra ner, öppna ett lock):
+  gör en vy per läge med rätt `flyttade` och `explode: 0`, och en animation som går mellan dem. Använd inte `spelar` +
+  sprängvyn till det; den räknar om lägena efter vad som är dolt och utfällt.
+  ```json
+  [{"id": "anim-borrning", "namn": "Borrning", "paus": 0.5, "lage": "fram-tillbaka",
+    "steg": [{"vy": "vy-borr-uppe", "sek": 2}, {"vy": "vy-borr-nere", "sek": 2}]}]
+  ```
+  `vy` är vyns `id`. `sek` är tiden till nästa steg (0,1–60; sista stegets tid används bara när `lage` är `"runt"`, för
+  vägen tillbaka till första vyn). `paus` (0–30 s) är vilan i ändlägena, för `"runt"` i första vyn. Mjuk start och stopp
+  gäller mellan ändlägena, mellanliggande vyer passeras utan stopp. Bara `flyttade` och kameran animeras (en del som
+  saknas i en vy har flytten noll där); första vyns lager, färger, opacitet och snitt gäller hela tiden. Är kameran lika i
+  alla vyer rörs den inte. En borttagen vy hoppas över; med färre än två kvar går animationen inte att spela. Rotation av
+  delar stöds inte. Lägg till din post utan att ändra de andra.
 - **Utskrift:** *Skriv ut* kör `cad/bambu.py <projekt> --delar id,…` → Bambu Studio-projekt (X2D, 0,4 mm) med
   inställningar per objekt och plasten i objektnamnet. Se "Utskriftsinställningar per del" nedan. Ge varje
   konstruktionsdel en utskriftsorientering (`utskrift_solid`, gärna som funktion `lambda s: s.rotate(Axis.X, 180)`).

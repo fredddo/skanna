@@ -694,6 +694,12 @@ struct ModelView: NSViewRepresentable {
 
         /// En sparad vy: kamera och mål (lager/snitt sätts av Runner).
         var appliedVy: SparadVy?
+        // animation mellan sparade vyer (Animation.swift)
+        var animBana: AnimBana?
+        var animTimer: Timer?
+        var animStart = 0.0
+        var animKamera: (satt: simd_float4x4, fri: Bool)?   // kameran som animationen satte senast; fri = användaren tog över
+        var animSnittDold = false
         func applyVy(_ s: SparadVy) {
             if let b = s.foto {
                 guard let f = photos.first(where: { $0.bild == b }) else { onNote?("Bildrutan i vyn finns inte längre"); return }
@@ -896,6 +902,7 @@ struct ModelView: NSViewRepresentable {
         if v.scene != nil && !c.key.isEmpty { c.ritaHandtag() }
         // efter fotolägesväxeln ovan, annars slår den av fotoläget som en sparad fotovy just slog på
         c.setSpelar((run?.spelar ?? false) && c.snapped == nil)
+        c.setAnimation(run?.spelarAnimation != nil ? run?.animBana : nil)
         // en gång per begäran, och asynkront: fotoläget ändrar Runner-state som annars ritar om vyn mitt i uppdateringen
         if run?.vyBegaran == nil { c.appliedVy = nil }
         if v.scene != nil && !c.key.isEmpty, let vy = run?.vyBegaran, vy != c.appliedVy {

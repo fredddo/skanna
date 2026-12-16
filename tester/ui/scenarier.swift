@@ -27,6 +27,37 @@ enum Scenarier {
         ((json(p.appendingPathComponent("cad/svar.json"))["svar"] as? [[String: Any]]) ?? []).first { $0["svar"] as? String == text }?["tid"] as? String
     }
 
+    static var nodFore: SCNNode?
+    static var kamEfter = simd_float4x4()
+
+    /// Under uppspelningen: locket och insatsen ligger där banan säger (30 mm upp ↔ 40 mm åt sidan), allt annat står stilla.
+    static func foljerBanan(_ nar: String) {
+        guard let (_, c) = vy(), let f = run.animFlytt else { kolla(false, "\(nar): animationen ska spela"); return }
+        for l in c.leaves.values {
+            let p = l.node.simdWorldPosition, m = f[l.del].map { SIMD3<Float>($0) } ?? .zero
+            kolla(simd_distance(p, m) < 0.01, "\(nar): \(l.id) ska ligga på \(m), ligger på \(p)")
+        }
+        let lock = f["lock"]?.z ?? 0, ins = f["insats"]?.y ?? 0
+        kolla(abs(lock / 30 + ins / 40 - 1) < 1e-4, "\(nar): delarna ska röra sig i takt: \(f)")
+    }
+
+    /// Räkningen, samma fall som webbvisarens test.
+    static func animationRaknas() {
+        func b(_ sek: [Double], _ paus: Double, runt: Bool = false, _ fl: [[String: SIMD3<Float>]]) -> AnimBana {
+            AnimBana(id: "t", flytt: fl, kamera: fl.map { _ in nil }, sek: sek, paus: paus, runt: runt)
+        }
+        let a: [String: SIMD3<Float>] = ["lock": SIMD3(0, 0, 30)], c: [String: SIMD3<Float>] = ["insats": SIMD3(10, 0, 0)]
+        let f = b([2, 2], 1, [a, c]), r = b([2, 2], 1, runt: true, [a, c])
+        for (t, z, x) in [(0.0, 30.0, 0.0), (1, 30, 0), (1.5, 30 * (1 - 0.15625), 1.5625), (2, 15, 5), (3.5, 0, 10), (5, 15, 5), (6, 30, 0)] {
+            let o = f.flytt(t)
+            kolla(abs(Double(o["lock"]?.z ?? 0) - z) < 1e-4 && abs(Double(o["insats"]?.x ?? 0) - x) < 1e-4, "t=\(t): lock \(z), insats \(x), fick \(o)")
+        }
+        kolla(abs((r.flytt(3)["insats"]?.x ?? 0) - 10) < 1e-4 && abs((r.flytt(5)["lock"]?.z ?? 0) - 30) < 1e-4, "runt: fram till andra vyn och vidare till första")
+        let l = b([1, 3, 9], 0, [a, c, [:]]).lage(2)
+        kolla(l.fran == 1 && l.till == 2 && abs(l.u - 1.0 / 3) < 1e-9, "tre vyer: mitten passeras utan stopp, fick \(l)")
+        kolla(!f.kameraRor, "utan kameror ska kameran stå still")
+    }
+
     static func alla() -> [Scenario] { [
         // Klick, ⇧-klick och ⌘-klick med riktig mus är provade för hand i testinstansen (5 dec): syntetiska musklick når
         // inte pålitligt listan i testmiljön. Här väljs raderna med tabellens eget val (samma väg som musklicken går).
@@ -225,6 +256,101 @@ enum Scenarier {
             kolla(avst(proj(q), p0) < 0.5, "det valda ska stå still vid sidledsvridning, flyttade \(avst(proj(q), p0)) px")
             kolla(skillnad(c.cubeCam.simdOrientation, scn.pointOfView!.simdWorldOrientation) < 1e-4, "vykuben ska följa kameran")
         }]),
+
+        s("Animation: rörelsen mellan sparade vyer påverkas inte av dolt, utfällt eller ombyggt", [
+            .gor {
+                animationRaknas()
+                run.offsets = ["lock": SIMD3(0, 0, 30)]; run.request("spara-vy")
+            }, .tills("första vyn sparad", 3) { run.vyer.count == 1 }, .vanta(1.1), .gor {
+                run.offsets = ["insats": SIMD3(0, 40, 0)]; run.request("spara-vy")
+            }, .tills("andra vyn sparad", 3) { run.vyer.count == 2 }, .gor {
+                run.offsets = [:]
+                let a = VyAnimation(id: "prov", namn: "Prov", steg: run.vyer.map { AnimSteg(vy: $0.id, sek: 0.8) }, paus: 0.2)
+                kolla(run.sparaAnimation(a), "animationen ska gå att spara")
+                kolla(run.animationer == [a], "animationen ska läsas tillbaka likadan: \(run.animationer)")
+                run.vaxlaAnimation(a)
+                kolla(run.spelarAnimation == "prov" && run.explode == 0, "klick ska spela, utan sprängvy")
+            }, .vanta(0.75), .gor { foljerBanan("från början"); run.hidden = ["fotter"] },
+            .vanta(0.15), .gor { foljerBanan("fötterna dolda"); run.utfallda = ["fotter", "lada"] },
+            .vanta(0.15), .gor { foljerBanan("utfällt i trädet"); run.hidden = ["lada"] },
+            .vanta(0.3), .gor { foljerBanan("lådan dold"); run.hidden = []
+                // ett ombygge: delens fil är ny, modellen laddas om
+                guard let d = run.cadFolder, let f = run.parts.first(where: { $0.id == "lock" })?.fil else { return }
+                try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: d.appendingPathComponent(f).path)
+                nodFore = vy()?.1.partNodes["lock"]
+            }, .tills("modellen omladdad", 8) { let n = vy()?.1.partNodes["lock"]; return n != nil && n !== nodFore }, .vanta(0.3), .gor {
+                foljerBanan("efter ombygge")
+                guard let (_, c) = vy() else { return }
+                kolla(run.spelarAnimation == "prov", "ombygget ska inte stoppa uppspelningen")
+                let pov = c.view!.pointOfView!.simdTransform
+                c.orbit(40, 10)
+                kamEfter = c.view!.pointOfView!.simdTransform
+                kolla(simd_distance(pov.columns.3, kamEfter.columns.3) > 1, "modellen ska gå att vrida under uppspelningen")
+            }, .vanta(0.3), .gor {
+                guard let (_, c) = vy() else { return }
+                kolla(simd_distance(kamEfter.columns.3, c.view!.pointOfView!.simdTransform.columns.3) < 1e-3, "vridningen ska ligga kvar")
+                foljerBanan("efter vridning")
+                run.stoppaAnimation()
+                let lock = run.offsets["lock"] ?? .zero, ins = run.offsets["insats"] ?? .zero
+                kolla(abs(lock.z / 30 + ins.y / 40 - 1) < 1e-3, "delarna ska stanna där de är: \(run.offsets)")
+            }, .vanta(0.5), .gor {
+                guard let (_, c) = vy() else { return }
+                kolla(abs(Double(c.partNodes["lock"]!.childNodes.first!.simdWorldPosition.z) - (run.offsets["lock"]?.z ?? 0)) < 0.01, "och ligga kvar efter stoppet")
+            },
+        ]),
+
+        s("Animation: kameran följer vyerna tills man själv vrider", [
+            .gor { run.request("+X") }, .vanta(0.6), .gor { run.request("spara-vy") }, .tills("första vyn", 3) { run.vyer.count == 1 },
+            .vanta(1.1), .gor { run.request("Persp") }, .vanta(0.6), .gor { run.request("spara-vy") }, .tills("andra vyn", 3) { run.vyer.count == 2 }, .gor {
+                let a = VyAnimation(id: "k", namn: "Kamera", steg: run.vyer.map { AnimSteg(vy: $0.id, sek: 0.6) }, paus: 0.5)
+                run.sparaAnimation(a); run.spelaAnimation(a)
+            }, .vanta(1.75), .gor {                                                // paus i andra läget (0,4 + 0,5 + 0,6 … + 0,5)
+                guard let (_, c) = vy() else { return }
+                let m = run.vyer[1].kamera, p = c.view!.pointOfView!.simdTransform.columns.3
+                kolla(simd_distance(SIMD3(p.x, p.y, p.z), SIMD3(Float(m[12]), Float(m[13]), Float(m[14]))) < 0.5, "kameran ska stå i andra vyns läge")
+                c.orbit(60, 0); kamEfter = c.view!.pointOfView!.simdTransform
+            }, .vanta(0.8), .gor {
+                guard let (_, c) = vy() else { return }
+                kolla(simd_distance(kamEfter.columns.3, c.view!.pointOfView!.simdTransform.columns.3) < 1e-3, "efter egen vridning ska animationen släppa kameran")
+                kolla(run.spelarAnimation == "k", "animationen ska spela vidare")
+                run.stoppaAnimation()
+            },
+        ]),
+
+        s("Animation: byt namn, ändra, borttagen vy, ändring utifrån och ta bort", [
+            .gor {
+                let k: [Double] = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 300, 1]
+                let vyer = ["a", "b", "c"].map { ["id": $0, "namn": "Vy " + $0, "tid": "", "kamera": k, "mal": [0, 0, 0], "dolda": [String](),
+                    "flyttade": ["lock": [0, 0, $0 == "a" ? 0 : 20]], "explode": 0, "opacitet": [String: Double](), "fargschema": "del"] as [String: Any] }
+                let anim: [Any] = [["id": "x", "namn": "Öppna", "steg": [["vy": "a", "sek": 1], ["vy": "b", "sek": 1], ["vy": "c", "sek": 1]], "eget": 7], "skräp"]
+                // som när Claude skriver filerna medan projektet är öppet
+                try! JSONSerialization.data(withJSONObject: vyer).write(to: run.cadFolder!.appendingPathComponent("vyer.json"), options: .atomic)
+                try! JSONSerialization.data(withJSONObject: anim).write(to: run.animationerURL!, options: .atomic)
+            }, .tills("appen läser filerna utan omstart", 5) { run.vyer.count == 3 && run.animationer.count == 1 }, .gor {
+                kolla(run.animationer[0].paus == 0.5 && run.animationer[0].lage == "fram-tillbaka", "paus och läge ska få standardvärden")
+                run.dopAnimation("x", " Lyft locket ")
+                kolla(run.animationer.first?.namn == "Lyft locket", "nytt namn: \(run.animationer)")
+                let r = (try? Data(contentsOf: run.animationerURL!)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [Any] } ?? []
+                kolla(r.count == 2 && (r[0] as? [String: Any])?["eget"] as? Int == 7, "okända poster och fält ska bevaras: \(r)")
+                run.deleteVy("b")
+                kolla(run.animationer[0].finns(i: run.vyer).map(\.1.id) == ["a", "c"], "en borttagen vy ska hoppas över")
+                run.spelaAnimation(run.animationer[0])
+                kolla(run.spelarAnimation == "x", "två vyer kvar ska gå att spela")
+                run.deleteVy("c")
+                kolla(run.spelarAnimation == nil, "med en vy kvar ska uppspelningen stoppa")
+                kolla(run.toast?.contains("Lyft locket") == true, "användaren ska få veta vilken animation som inte går att spela: \(run.toast ?? "-")")
+                run.spelaAnimation(run.animationer[0])
+                kolla(run.spelarAnimation == nil && run.animationer.count == 1, "animationen finns kvar men går inte att spela")
+                run.taBortAnimation("x")
+                kolla(run.animationer.isEmpty, "animationen ska gå att ta bort")
+                try? Data("{trasig".utf8).write(to: run.animationerURL!)
+                kolla(!run.sparaAnimation(VyAnimation(id: "y", namn: "Y", steg: [])), "en trasig fil ska inte skrivas över")
+                kolla((try? Data(contentsOf: run.animationerURL!)) == Data("{trasig".utf8), "den trasiga filen ska vara orörd")
+                try? FileManager.default.removeItem(at: run.animationerURL!)
+                run.animUtkast = AnimUtkast(animation: nil)
+            }, .tills("rutan för ny animation öppnas", 3) { win.attachedSheet != nil }, .gor { run.animUtkast = nil },
+            .tills("och stängs", 3) { win.attachedSheet == nil },
+        ]),
 
         s("Raka vyer är ortografiska", [
             .gor { run.request("Topp") }, .vanta(0.6), .gor {

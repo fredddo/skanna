@@ -196,6 +196,25 @@ class Paket(unittest.TestCase):
         (self.p / "cad" / "vyer.json").write_text("{trasig")
         self.assertEqual(dela.packa(self.p)["vyer"], [])
 
+    def test_animationer_foljer_med(self):
+        kam = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 10, 20, 300, 1]
+        vy = lambda i, **k: {"id": i, "namn": i, "kamera": kam, "mal": [0, 0, 0], "dolda": [], "flyttade": {}, "explode": 0, **k}
+        self.assertEqual(dela.packa(self.p)["animationer"], [])                     # inget sparat
+        lagring.skriv_json(self.p / "cad" / "vyer.json", [vy("a"), vy("b"), vy("f", foto="bild_0007.heic")])
+        st = lambda *v: [{"vy": x, "sek": 1.5} for x in v]
+        lagring.skriv_json(self.p / "cad" / "animationer.json", [
+            {"id": "1", "namn": "Borra", "steg": st("a", "borttagen", "b"), "paus": 1, "lage": "runt", "okant": "hemlig"},
+            {"id": "2", "namn": "För få", "steg": st("a", "borttagen")},
+            {"id": "3", "steg": [{"vy": "a", "sek": "x"}, {"vy": "f", "sek": 999}], "paus": -1, "lage": "skräp"},
+            {"id": "4", "steg": "skräp"}, {"steg": st("a", "b")}, "skräp"])
+        an = dela.packa(self.p)["animationer"]
+        self.assertEqual(an[0], {"id": "1", "namn": "Borra", "steg": st("a", "b"), "paus": 1.0, "lage": "runt", "kameraFast": False})
+        self.assertEqual(an[1], {"id": "3", "namn": "Animation 2", "steg": [{"vy": "a", "sek": 2.0}, {"vy": "f", "sek": 60.0}],
+                                 "paus": 0.0, "lage": "fram-tillbaka", "kameraFast": True})
+        self.assertEqual(len(an), 2)
+        (self.p / "cad" / "animationer.json").write_text("{trasig")
+        self.assertEqual(dela.packa(self.p)["animationer"], [])
+
     def test_sparade_snitt_foljer_med(self):
         kam = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 10, 20, 300, 1]
         lagring.skriv_json(self.p / "cad" / "snittvyer.json", [

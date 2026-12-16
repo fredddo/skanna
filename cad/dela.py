@@ -326,7 +326,7 @@ def packa(projekt, med=(), fran=None) -> dict:
         d["dold"] = d["id"] in dolda
     return {"version": 1, "namn": _projektnamn(p), "skapad": lagring.ny_tid(), "enhet": "mm",
             "fran": fran if isinstance(fran, str) and fran.strip() else None, "brevlada": None, "delar": ut,
-            "vyer": _vyer(cad, ids), "snitt": _snitt(cad)}
+            "vyer": (vyer := _vyer(cad, ids)), "animationer": _animationer(cad, vyer), "snitt": _snitt(cad)}
 
 
 MAX_VYER = 40
@@ -372,6 +372,33 @@ def _vyer(cad, ids):
             "explode": min(1.0, max(0.0, float(explode))) if isinstance(explode, (int, float)) and math.isfinite(explode) else 0.0,
             "snitt": _plan(v.get("snitt")),
         })
+    return ut
+
+
+def _animationer(cad, vyer):
+    """Animationer mellan sparade vyer (cad/animationer.json). Steg vars vy inte finns i paketet hoppas över; med färre än
+    två kvar följer animationen inte med. kameraFast: en av vyerna är en fotovy, då rör appen inte kameran."""
+    try:
+        rad = lagring.las_json(cad / "animationer.json", [])
+        foto = {str(v.get("id")) for v in lagring.las_json(cad / "vyer.json", []) if isinstance(v, dict) and v.get("foto")}
+    except (lagring.Trasig, TypeError):
+        return []
+    ids = {v["id"] for v in vyer}
+
+    def tal(x, std, lo, hi):
+        ok = isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
+        return min(hi, max(lo, float(x))) if ok else std
+    ut = []
+    for a in rad if isinstance(rad, list) else []:
+        if not isinstance(a, dict) or not isinstance(a.get("id"), str) or not isinstance(a.get("steg"), list):
+            continue
+        steg = [{"vy": s["vy"], "sek": tal(s.get("sek"), 2.0, 0.1, 60.0)} for s in a["steg"]
+                if isinstance(s, dict) and isinstance(s.get("vy"), str) and s["vy"] in ids]
+        if len(steg) < 2 or len(ut) >= MAX_VYER:
+            continue
+        ut.append({"id": a["id"], "namn": str(a.get("namn") or f"Animation {len(ut) + 1}")[:80], "steg": steg,
+                   "paus": tal(a.get("paus"), 0.5, 0.0, 30.0), "lage": "runt" if a.get("lage") == "runt" else "fram-tillbaka",
+                   "kameraFast": any(s["vy"] in foto for s in steg)})
     return ut
 
 

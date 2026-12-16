@@ -6,6 +6,7 @@ import { fastpunkter, kantInfo, matFaste, matt, tal, ytInfo } from "./matt.js";
 import { byggModell } from "./modell.js";
 import { FELTEXT, hamtaPaket, lasFragment, oppnaPaket, saknas, tolkaLank, VisarFel } from "./paket.js";
 import { Ritare } from "./ritare.js";
+import { animFlytt, animKamera, kameraAndrad, kameraRor, lasAnimationer } from "./animation.js";
 import { borjaDra, dra, placeraBlad, synlig } from "./sprang.js";
 import { stralMotModell } from "./stralar.js";
 import { fallUtTillValt, radTand, tradRader, valdRad, valdStig, vaxlaOga } from "./trad.js";
@@ -29,6 +30,8 @@ const S = {
   farger: { bakgrund: [0.9, 0.9, 0.9], accent: [0.12, 0.43, 0.84] },
   fastCache: new Map(),
   vyer: [],          // sparade vyer från appen (paketets "vyer")
+  animationer: [],   // animationer mellan sparade vyer (paketets "animationer")
+  spelar: null,      // den som spelas: {anim, t0, kamera: senast satta eller null, fri}
   snittLista: [],    // sparade snitt från appen (paketets "snitt")
   klipp: null,       // aktivt snittplan [nx, ny, nz, d] eller null
 };
@@ -53,6 +56,7 @@ async function start() {
     await new Promise((r) => requestAnimationFrame(() => r()));
     S.modell = byggModell(paket);
     S.vyer = lasVyer(paket);
+    S.animationer = lasAnimationer(paket, S.vyer);
     S.snittLista = lasSnitt(paket);
     try {
       S.ritare = new Ritare($("duk"));
@@ -163,7 +167,59 @@ function byggVyrad() {
     b.addEventListener("click", () => (v.arSnitt ? visaSnitt(v) : visaVy(v)));
     v.el = b;
     rad.append(b);
+    if (v === S.vyer[S.vyer.length - 1]) for (const a of S.animationer) rad.append(animKnapp(a));
   }
+}
+
+function animKnapp(a) {
+  const b = document.createElement("button");
+  b.className = "vyknapp animknapp";
+  const namn = document.createElement("span");
+  namn.textContent = a.namn;
+  b.append(namn);
+  b.addEventListener("click", () => (S.spelar?.anim === a ? stoppaAnimation() : spelaAnimation(a)));
+  a.el = b;
+  animKnappLage(a);
+  return b;
+}
+function animKnappLage(a) {
+  const pa = S.spelar?.anim === a;
+  a.el?.classList.toggle("spelar", pa);
+  a.el?.setAttribute("aria-label", `${pa ? "Stoppa" : "Spela"} ${a.namn}`);
+  if (a.el) a.el.title = `${a.namn} – ${pa ? "klicka för att stoppa (Esc)" : "klicka för att spela"}`;
+}
+
+/** Spela: första vyns lager och snitt gäller; sedan rör sig bara delarnas flyttar (och kameran, tills man vrider själv). */
+function spelaAnimation(a) {
+  const v = a.steg[0].vy;
+  visaVy({ ...v, kamera: a.kameraFast ? { ...S.kamera, target: [...S.kamera.target] } : v.kamera, sprangFlytt: new Map(), t: 0 });
+  const sp = S.spelar = { anim: a, t0: performance.now() + 320, kamera: null, fri: !kameraRor(a) };   // första vyn glider in först
+  animKnappLage(a);
+  const steg = (nu) => {
+    if (S.spelar !== sp) return;
+    const t = (nu - sp.t0) / 1000;
+    if (t >= 0) {
+      S.flytt = animFlytt(a, t);
+      if (!sp.fri && sp.kamera && kameraAndrad(S.kamera, sp.kamera)) sp.fri = true;
+      if (!sp.fri) {
+        sp.kamera = animKamera(a, t);
+        Object.assign(S.kamera, sp.kamera, { target: [...sp.kamera.target], orto: null });
+      }
+      begar();
+    }
+    requestAnimationFrame(steg);
+  };
+  requestAnimationFrame(steg);
+}
+
+/** Delarna blir stående där de är. */
+function stoppaAnimation() {
+  const a = S.spelar?.anim;
+  if (!a) return false;
+  S.spelar = null;
+  animKnappLage(a);
+  begar();
+  return true;
 }
 
 /** Lägen som en sparad vy ändrar – för att kunna rita miniatyrerna och sedan ställa tillbaka. */
@@ -203,6 +259,7 @@ function ritaMiniatyrer() {
       img.alt = "";
       img.src = ut.toDataURL("image/png");
       v.el?.prepend(img);
+      for (const a of S.animationer) if (a.steg[0].vy === v) a.el?.prepend(img.cloneNode());
     }
   } finally {
     satVyLage(fore); S.val = val; S.hover = hover;
@@ -211,6 +268,7 @@ function ritaMiniatyrer() {
 }
 
 function visaVy(v) {
+  stoppaAnimation();
   const k = S.kamera;
   const fran = { target: [...k.target], dist: k.dist };
   S.dolda = new Set(v.dolda);
@@ -491,6 +549,7 @@ function satSprang(t, animera = false) {
 }
 
 function aterstall() {
+  stoppaAnimation();
   S.flytt.clear(); S.sprangFlytt.clear();
   satSprang(0, true);
   toast("Läget återställt");
@@ -1018,6 +1077,7 @@ function kopplaHandelser() {
     if (S.verktyg === "flytta" && e.button === 0) {
       const h = traff(x, y);
       if (h) {
+        stoppaAnimation();   // ta tag i en del: den ligger där den är
         gest = { typ: "dra", x0: x, y0: y, x, y, leaf: h.leaf, drag: borjaDra(S.modell, h.leaf, lage(), e.altKey), flyttat: false, typPek: e.pointerType };
         duk.style.cursor = "grabbing";
       }
@@ -1136,7 +1196,7 @@ function kopplaHandelser() {
 
   // verktygsraden
   for (const b of document.querySelectorAll("[data-verktyg]")) b.addEventListener("click", () => satVerktyg(b.dataset.verktyg));
-  $("sprang").addEventListener("input", (e) => satSprang(parseFloat(e.target.value)));
+  $("sprang").addEventListener("input", (e) => { stoppaAnimation(); satSprang(parseFloat(e.target.value)); });
   $("knappPassa").addEventListener("click", () => passaIn());
   $("knappAterstall").addEventListener("click", aterstall);
   const meny = $("vyMeny");
@@ -1182,7 +1242,7 @@ function kopplaHandelser() {
     else if (k === "m") { satVerktyg("mat"); S.matning = { a: null, b: null }; begar(); }
     else if (k === "g") satVerktyg("flytta");
     else if (k === "p") satVerktyg("peka");
-    else if (k === "e") satSprang(S.t > 0 ? 0 : 1, true);
+    else if (k === "e") { stoppaAnimation(); satSprang(S.t > 0 ? 0 : 1, true); }
     else if (k === "r") aterstall();
     else if (k === "o") visaPanel("objektpanel");
     else if (k === "k") visaPanel("kommentarpanel");
@@ -1192,6 +1252,7 @@ function kopplaHandelser() {
     else if (e.key === "Escape") {
       if (!meny.hidden) meny.hidden = true;
       else if (S.ny) avbrytKommentar();
+      else if (S.spelar) stoppaAnimation();
       else { S.matning = { a: null, b: null }; S.aktivKommentar = null; S.hover = null; stangInfo(); if (S.val) valj(null); else begar(); }
     } else return;
     e.preventDefault();

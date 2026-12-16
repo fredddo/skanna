@@ -664,6 +664,7 @@ extension ModelView.Coordinator {
 
     func applyLayout(animated: Bool) {
         guard let run, spelTimer == nil else { return }   // uppspelningen placerar delarna själv
+        if let b = animBana, CACurrentMediaTime() >= animStart { placeraFlytt(b.flytt(CACurrentMediaTime() - animStart)); return }
         func txt(_ d: [String: SIMD3<Double>]) -> String { d.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: ",") }
         let key = "\(run.explode)|\(run.explode > 0 ? run.hidden.sorted().joined(separator: ",") + "|" + run.utfallda.sorted().joined(separator: ",") : "")|" + txt(run.offsets) + "|" + txt(run.sprangOffsets)
         guard key != layoutKey else { return }
@@ -737,6 +738,7 @@ extension ModelView.Coordinator {
     func beginItemDrag(_ p: NSPoint, _ flags: NSEvent.ModifierFlags) -> Bool {
         guard tool == .flytta, snapped == nil else { return false }
         guard let h = visibleHits(p).first, let id = leafID(of: h.node), let leaf = leaves[id] else { return false }
+        run?.stoppaAnimation()          // ta tag i en del: den ligger där den är
         dragLeaf = leaf
         dragWhole = flags.contains(.option) || sprangGrupp(leaf) == leaf.del   // hopfälld del: hela delen följer med
         let nyckel = dragWhole ? leaf.del : leaf.id

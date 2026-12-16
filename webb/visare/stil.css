@@ -283,6 +283,13 @@ kbd { font: 11px ui-monospace, Menlo, monospace; color: var(--dampad); margin-le
   border-radius: 7px; text-align: center; background: var(--yta-fast); color: var(--dampad);
 }
 .snittknapp.vald::after { background: var(--accent); color: #fff; }
+.animknapp { position: relative; }
+.animknapp::after {
+  content: "▶"; position: absolute; top: 18px; left: 50%; margin-left: -12px; width: 24px; height: 24px; border-radius: 12px;
+  font-size: 11px; line-height: 24px; text-align: center; background: rgba(0, 0, 0, 0.6); color: #fff; font-variant-emoji: text;
+}
+.animknapp.spelar { border-color: var(--accent); }
+.animknapp.spelar::after { content: "■"; background: var(--accent); }
 @media (max-width: 720px) {
   #vyhorn { top: auto; bottom: max(70px, calc(env(safe-area-inset-bottom) + 60px)); right: 8px; flex-direction: column-reverse; align-items: flex-end; }
   #kommentarpanel:not([hidden]) ~ #vyhorn { display: none; }

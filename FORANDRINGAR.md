@@ -6,6 +6,14 @@ och mallar ligger i `~/git/worldforge/local/skanna-v2/`. Den vanliga appen, `loc
 tillfällig mapp.
 
 ## Kort
+- **Animationer mellan sparade vyer:** knappen med filmrutorna i vyraden (syns när det finns minst två sparade vyer) öppnar
+  en ruta där du klickar på vyerna i den ordning de ska spelas och ställer in tid per steg, paus i ändlägena och fram och
+  tillbaka eller runt. Animationen får en miniatyr med ▶ i vyraden: klick spelar och stoppar (även A och Esc), högerklick
+  ändrar, byter namn eller tar bort. Delarna glider mellan lägena du gett dem med Flytta (G), utan sprängvyn, så du kan
+  dölja, fälla ut och bygga om under tiden utan att rörelsen ändras. Kameran följer vyerna om de är tagna från olika håll,
+  tills du själv vrider. Lager, färger och snitt kommer från första vyn. När du stoppar ligger delarna kvar där de är;
+  R lägger tillbaka dem. Tar du bort en vy som ingår hoppas den över; finns färre än två kvar blir animationen gråad tills
+  du ändrar den. Animationerna följer med i delningar och spelas i webbvisaren. Sparas i `cad/animationer.json`.
 - **Rättat: appen kraschade när objektträdet fälldes ut** (med pilen eller genom dubbelklick i modellen). När trädet blev
   så långt att panelen nådde sin maxhöjd gjorde panelen 3D-vyn högre, då fick panelen bli högre, och så vidare tills macOS
   avbröt. Panelerna ligger nu ovanpå 3D-vyn och kan inte ändra dess storlek. Ett nytt test kör appens riktiga fönster.
