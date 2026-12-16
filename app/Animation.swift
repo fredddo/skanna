@@ -6,7 +6,23 @@ import SceneKit
 import SwiftUI
 
 /// Ett steg: en sparad vy och tiden (s) till nästa steg. Sista stegets tid används bara när animationen går runt.
-struct AnimSteg: Codable, Equatable { var vy: String; var sek: Double }
+/// `kopia` är vyn som den var när animationen sparades eller vyn raderades. Den gäller bara när vyn inte längre finns i
+/// vyer.json, så animationen överlever att vyer städas bort men följer ändringar i vyer som finns kvar.
+struct AnimSteg: Equatable { var vy: String; var sek: Double; var kopia: SparadVy? = nil }
+
+extension SparadVy {
+    /// Vyn ur ett stegs `kopia`; saknade fält får tomma värden. Utan `flyttade` och `kamera` finns inget att spela.
+    static func ur(kopia d: [String: Any], id: String) -> SparadVy? {
+        guard d["flyttade"] is [String: Any] || d["kamera"] is [Any] else { return nil }
+        let bas: [String: Any] = ["namn": "Borttagen vy", "tid": "", "kamera": [Double](), "mal": [Double](), "dolda": [String](),
+                                  "flyttade": [String: Any](), "explode": 0, "opacitet": [String: Any](), "fargschema": ""]
+        let hel = bas.merging(d) { $1 }.merging(["id": id]) { $1 }
+        return (try? JSONSerialization.data(withJSONObject: hel)).flatMap { try? JSONDecoder().decode(SparadVy.self, from: $0) }
+    }
+    var somKopia: [String: Any]? {
+        (try? JSONEncoder().encode(self)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+    }
+}
 
 struct VyAnimation: Identifiable, Equatable {
     static let framTillbaka = "fram-tillbaka", runt = "runt"
@@ -24,7 +40,8 @@ struct VyAnimation: Identifiable, Equatable {
         namn = (d["namn"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "Animation"
         steg = s.compactMap { x in
             guard let o = x as? [String: Any], let vy = o["vy"] as? String else { return nil }
-            return AnimSteg(vy: vy, sek: VyAnimation.tal(o["sek"], VyAnimation.sekStandard, 0.1, 60))
+            return AnimSteg(vy: vy, sek: VyAnimation.tal(o["sek"], VyAnimation.sekStandard, 0.1, 60),
+                            kopia: (o["kopia"] as? [String: Any]).flatMap { SparadVy.ur(kopia: $0, id: vy) })
         }
         paus = VyAnimation.tal(d["paus"], VyAnimation.pausStandard, 0, 30)
         lage = d["lage"] as? String == VyAnimation.runt ? VyAnimation.runt : VyAnimation.framTillbaka
@@ -36,8 +53,10 @@ struct VyAnimation: Identifiable, Equatable {
         guard let n = x as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID(), n.doubleValue.isFinite else { return std }
         return min(hi, max(lo, n.doubleValue))
     }
-    /// Stegen vars vy finns kvar. Färre än två = animationen går inte att spela.
-    func finns(i vyer: [SparadVy]) -> [(AnimSteg, SparadVy)] { steg.compactMap { s in vyer.first { $0.id == s.vy }.map { (s, $0) } } }
+    /// Stegen som går att spela: vyn om den finns, annars stegets kopia. Färre än två = animationen går inte att spela.
+    func finns(i vyer: [SparadVy]) -> [(AnimSteg, SparadVy)] {
+        steg.compactMap { s in (vyer.first { $0.id == s.vy } ?? s.kopia).map { (s, $0) } }
+    }
 }
 
 /// En uträknad animation: flyttar och kameror per steg, och läget vid en viss tid. Ändras inte medan den spelar.
@@ -167,11 +186,18 @@ extension Runner {
     @discardableResult
     func sparaAnimation(_ a: VyAnimation) -> Bool {
         if spelarAnimation == a.id { stoppaAnimation() }
+        laddaVyer()
+        let gamla = animationer.first { $0.id == a.id }
+        defer { stadaVyBilder(gamla) }
         return andraAnimationer { r in
             let i = Runner.index(r, a.id)
             var p = i.flatMap { r[$0] as? [String: Any] } ?? ["id": a.id, "tid": isoNu()]
             p["namn"] = a.namn; p["paus"] = a.paus; p["lage"] = a.lage
-            p["steg"] = a.steg.map { ["vy": $0.vy, "sek": $0.sek] as [String: Any] }
+            p["steg"] = a.steg.map { s in
+                var o: [String: Any] = ["vy": s.vy, "sek": s.sek]
+                if let k = (vyer.first { $0.id == s.vy } ?? s.kopia)?.somKopia { o["kopia"] = k }
+                return o
+            }
             if let i { r[i] = p } else { r.append(p) }
         }
     }
@@ -182,7 +208,29 @@ extension Runner {
     }
     func taBortAnimation(_ id: String) {
         if spelarAnimation == id { stoppaAnimation() }
+        let gammal = animationer.first { $0.id == id }
         andraAnimationer { r in if let i = Runner.index(r, id) { r.remove(at: i) } }
+        stadaVyBilder(gammal)
+    }
+    /// Innan en vy raderas: stegen som använder den får en kopia av den som den är nu. false = det gick inte att spara.
+    func kopieraVyTillAnimationer(_ v: SparadVy) -> Bool {
+        guard let k = v.somKopia else { return false }
+        return andraAnimationer { r in
+            for i in r.indices {
+                guard var p = r[i] as? [String: Any], var steg = p["steg"] as? [Any] else { continue }
+                for j in steg.indices {
+                    if var s = steg[j] as? [String: Any], s["vy"] as? String == v.id { s["kopia"] = k; steg[j] = s }
+                }
+                p["steg"] = steg; r[i] = p
+            }
+        }
+    }
+    /// Miniatyrer av raderade vyer behålls så länge en animation använder dem.
+    private func stadaVyBilder(_ a: VyAnimation?) {
+        guard let dir = vyBilder else { return }
+        for id in Set(a?.steg.map(\.vy) ?? []) where !id.contains("/") && !vyer.contains(where: { $0.id == id }) && animationer(med: id).isEmpty {
+            try? FileManager.default.removeItem(at: dir.appendingPathComponent(id + ".png"))
+        }
     }
     func nyttAnimId() -> String {
         let fmt = DateFormatter(); fmt.dateFormat = "yyyyMMdd-HHmmss"
@@ -303,7 +351,7 @@ extension ModelView.Coordinator {
 struct AnimationsRuta: View {
     @ObservedObject var run: Runner
     @Environment(\.dismiss) private var stang
-    struct Rad: Identifiable { let id = UUID(); var vy: String; var sek: Double }
+    struct Rad: Identifiable { let id = UUID(); var vy: String; var sek: Double; var kopia: SparadVy? = nil }
     let gammal: VyAnimation?
     @State private var namn: String
     @State private var rader: [Rad]
@@ -313,8 +361,8 @@ struct AnimationsRuta: View {
     init(run: Runner, _ u: AnimUtkast) {
         self.run = run; gammal = u.animation
         _namn = State(initialValue: u.animation?.namn ?? "Animation \(run.animationer.count + 1)")
-        // steg vars vy är borttagen följer inte med när animationen sparas om
-        _rader = State(initialValue: (u.animation?.finns(i: run.vyer).map { Rad(vy: $0.0.vy, sek: $0.0.sek) } ?? []))
+        // steg som varken har en vy eller en kopia följer inte med när animationen sparas om
+        _rader = State(initialValue: (u.animation?.finns(i: run.vyer).map { Rad(vy: $0.0.vy, sek: $0.0.sek, kopia: $0.0.kopia) } ?? []))
         _paus = State(initialValue: u.animation?.paus ?? VyAnimation.pausStandard)
         _lage = State(initialValue: u.animation?.lage ?? VyAnimation.framTillbaka)
     }
@@ -349,7 +397,7 @@ struct AnimationsRuta: View {
                 }.pickerStyle(.segmented).fixedSize()
                 tid("Paus i ändlägena", $paus, 0...30, 0.25)
             }
-            if rader.count >= 2, rader.dropFirst().allSatisfy({ flytt($0.vy) == flytt(rader[0].vy) }) {
+            if rader.count >= 2, rader.dropFirst().allSatisfy({ flytt($0) == flytt(rader[0]) }) {
                 Label("Delarna ligger likadant i alla valda vyer – bara kameran kan röra sig. Flytta delar (G) och spara en vy till.", systemImage: "info.circle")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
@@ -363,19 +411,21 @@ struct AnimationsRuta: View {
         .padding(20).frame(width: 610)
     }
 
-    private func flytt(_ id: String) -> [String: [Double]] { (run.vyer.first { $0.id == id }?.flyttade ?? [:]).filter { $0.value.contains { abs($0) > 1e-9 } } }
+    private func vy(_ r: Rad) -> SparadVy? { run.vyer.first { $0.id == r.vy } ?? r.kopia }
+    private func flytt(_ r: Rad) -> [String: [Double]] { (vy(r)?.flyttade ?? [:]).filter { $0.value.contains { abs($0) > 1e-9 } } }
     private func spara() {
         let a = VyAnimation(id: gammal?.id ?? run.nyttAnimId(), namn: namn.trimmingCharacters(in: .whitespaces),
-                            steg: rader.map { AnimSteg(vy: $0.vy, sek: $0.sek) }, paus: paus, lage: lage)
+                            steg: rader.map { AnimSteg(vy: $0.vy, sek: $0.sek, kopia: $0.kopia) }, paus: paus, lage: lage)
         if run.sparaAnimation(a) { stang(); run.toast = "\(a.namn) sparad – klicka på miniatyren med ▶ för att spela" }
     }
     private func rad(_ i: Int, _ r: Rad) -> some View {
-        let v = run.vyer.first { $0.id == r.vy }
+        let v = vy(r), borta = !run.vyer.contains { $0.id == r.vy }
         let sist = i == rader.count - 1
         return HStack(spacing: 8) {
             Text("\(i + 1)").font(.callout.monospacedDigit()).foregroundStyle(.secondary).frame(width: 20, alignment: .trailing)
             if let v { bild(v, 30) }
             Text(v?.namn ?? "borttagen vy").lineLimit(1)
+            if borta { Text("finns bara här").font(.caption).foregroundStyle(.secondary).help("Vyn är raderad ur vyraden. Animationen har en egen kopia av den.") }
             Spacer(minLength: 8)
             if !sist || lage == VyAnimation.runt {
                 tid(sist ? "till första" : "till nästa", Binding(get: { r.sek }, set: { n in if let k = rader.firstIndex(where: { $0.id == r.id }) { rader[k].sek = n } }), 0.1...60, 0.5)

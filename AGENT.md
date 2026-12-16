@@ -267,8 +267,16 @@ CLI: `skanna` (video/fotomapp → modell; `--ordning sekventiell` för vridskiva
   vägen tillbaka till första vyn). `paus` (0–30 s) är vilan i ändlägena, för `"runt"` i första vyn. Mjuk start och stopp
   gäller mellan ändlägena, mellanliggande vyer passeras utan stopp. Bara `flyttade` och kameran animeras (en del som
   saknas i en vy har flytten noll där); första vyns lager, färger, opacitet och snitt gäller hela tiden. Är kameran lika i
-  alla vyer rörs den inte. En borttagen vy hoppas över; med färre än två kvar går animationen inte att spela. Rotation av
-  delar stöds inte. Lägg till din post utan att ändra de andra.
+  alla vyer rörs den inte. Rotation av delar stöds inte.
+  **Raderade vyer:** ett steg kan ha en egen `kopia` av vyn (samma fält som i `vyer.json`). Appen skriver den när
+  animationen sparas och igen precis innan en vy raderas, så animationen spelar fast vyn är borta ur raden. Du behöver
+  inte skriva `kopia` själv. Vad som gäller, i appen och webbvisaren:
+  - Finns en vy med stegets `vy`-id i `vyer.json` gäller **alltid vyn**; `kopia` läses inte (den kan vara äldre).
+  - Finns vyn inte gäller `kopia`. Ett steg utan båda hoppas över, och färre än två steg går inte att spela.
+  - Ett skript som räknar om `flyttade` vid bygget ska alltså uppdatera vyn om den finns, annars `kopia.flyttade` i
+    varje steg med det id:t. Återskapa inte en vy som användaren raderat, och ta inte bort `kopia` när du skriver filen.
+
+  Lägg till din post utan att ändra de andra.
 - **Utskrift:** *Skriv ut* kör `cad/bambu.py <projekt> --delar id,…` → Bambu Studio-projekt (X2D, 0,4 mm) med
   inställningar per objekt och plasten i objektnamnet. Se "Utskriftsinställningar per del" nedan. Ge varje
   konstruktionsdel en utskriftsorientering (`utskrift_solid`, gärna som funktion `lambda s: s.rotate(Axis.X, 180)`).

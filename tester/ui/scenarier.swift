@@ -267,7 +267,8 @@ enum Scenarier {
                 run.offsets = [:]
                 let a = VyAnimation(id: "prov", namn: "Prov", steg: run.vyer.map { AnimSteg(vy: $0.id, sek: 0.8) }, paus: 0.2)
                 kolla(run.sparaAnimation(a), "animationen ska gå att spara")
-                kolla(run.animationer == [a], "animationen ska läsas tillbaka likadan: \(run.animationer)")
+                kolla(run.animationer.first?.steg.map(\.vy) == a.steg.map(\.vy) && run.animationer.first?.paus == 0.2, "animationen ska läsas tillbaka likadan: \(run.animationer)")
+                kolla(run.animationer.first?.steg.map(\.kopia) == run.vyer.map(Optional.some), "varje steg ska bära en kopia av sin vy")
                 run.vaxlaAnimation(a)
                 kolla(run.spelarAnimation == "prov" && run.explode == 0, "klick ska spela, utan sprängvy")
             }, .vanta(0.75), .gor { foljerBanan("från början"); run.hidden = ["fotter"] },
@@ -333,14 +334,25 @@ enum Scenarier {
                 let r = (try? Data(contentsOf: run.animationerURL!)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [Any] } ?? []
                 kolla(r.count == 2 && (r[0] as? [String: Any])?["eget"] as? Int == 7, "okända poster och fält ska bevaras: \(r)")
                 run.deleteVy("b")
-                kolla(run.animationer[0].finns(i: run.vyer).map(\.1.id) == ["a", "c"], "en borttagen vy ska hoppas över")
+                kolla(run.vyer.map(\.id) == ["a", "c"] && run.animationer[0].finns(i: run.vyer).map(\.1.id) == ["a", "b", "c"], "en raderad vy ska leva kvar i animationen")
                 run.spelaAnimation(run.animationer[0])
-                kolla(run.spelarAnimation == "x", "två vyer kvar ska gå att spela")
-                run.deleteVy("c")
-                kolla(run.spelarAnimation == nil, "med en vy kvar ska uppspelningen stoppa")
-                kolla(run.toast?.contains("Lyft locket") == true, "användaren ska få veta vilken animation som inte går att spela: \(run.toast ?? "-")")
+                let bana = run.animBana
+                run.deleteVy("c"); run.deleteVy("a")
+                kolla(run.spelarAnimation == "x" && run.vyer.isEmpty, "uppspelningen ska fortsätta när vyerna raderas")
+                run.stoppaAnimation()
                 run.spelaAnimation(run.animationer[0])
-                kolla(run.spelarAnimation == nil && run.animationer.count == 1, "animationen finns kvar men går inte att spela")
+                kolla(run.spelarAnimation == "x" && run.animBana == bana, "utan några vyer kvar ska animationen spela exakt som förut")
+                run.stoppaAnimation()
+                // ändra i rutan: kopiorna följer med när animationen sparas om
+                var b = run.animationer[0]; b.steg.removeLast(); b.paus = 1
+                kolla(run.sparaAnimation(b) && run.animationer[0].finns(i: []).map(\.1.id) == ["a", "b"], "kopiorna ska bevaras när animationen ändras")
+                // finns vyn igen gäller den, inte kopian
+                var v = run.animationer[0].steg[1].kopia!; v.flyttade = ["lock": [0, 0, 99]]
+                kolla(run.animationer[0].finns(i: [v])[1].1.flyttade["lock"] == [0, 0, 99], "en vy som finns ska gälla före kopian")
+                // äldre fil: bara "vy" och vyn borta
+                let gammal = VyAnimation(["id": "g", "namn": "G", "steg": [["vy": "borta"], ["vy": "borta2"]]])!
+                run.spelaAnimation(gammal)
+                kolla(run.spelarAnimation == nil && run.toast?.contains("minst två") == true, "utan vy och kopia ska den inte gå att spela")
                 run.taBortAnimation("x")
                 kolla(run.animationer.isEmpty, "animationen ska gå att ta bort")
                 try? Data("{trasig".utf8).write(to: run.animationerURL!)

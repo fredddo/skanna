@@ -326,7 +326,7 @@ def packa(projekt, med=(), fran=None) -> dict:
         d["dold"] = d["id"] in dolda
     return {"version": 1, "namn": _projektnamn(p), "skapad": lagring.ny_tid(), "enhet": "mm",
             "fran": fran if isinstance(fran, str) and fran.strip() else None, "brevlada": None, "delar": ut,
-            "vyer": (vyer := _vyer(cad, ids)), "animationer": _animationer(cad, vyer), "snitt": _snitt(cad)}
+            "vyer": (vyer := _vyer(cad, ids)), "animationer": _animationer(cad, vyer, ids), "snitt": _snitt(cad)}
 
 
 MAX_VYER = 40
@@ -351,36 +351,40 @@ def _vyer(cad, ids):
         rad = lagring.las_json(cad / "vyer.json", [])
     except lagring.Trasig:
         return []
-    if not isinstance(rad, list):
-        return []
-    med_id = lambda k: isinstance(k, str) and k.split("#")[0].split("\x1f")[0] in ids
     ut = []
-    for v in rad[:MAX_VYER]:
-        if not isinstance(v, dict):
-            continue
-        kamera, mal = _tal(v.get("kamera"), 16), _tal(v.get("mal"), 3)
-        if kamera is None or mal is None:
-            continue
-        flytt = lambda d: {k: t for k, t in ((k, _tal(x, 3)) for k, x in (d or {}).items() if med_id(k)) if t} \
-            if isinstance(d, dict) else {}
-        explode = v.get("explode")
-        ut.append({
-            "id": str(v.get("id") or len(ut)), "namn": str(v.get("namn") or f"Vy {len(ut) + 1}")[:80],
-            "kamera": kamera, "mal": mal,
-            "dolda": [k for k in v.get("dolda") or [] if med_id(k)],
-            "flyttade": flytt(v.get("flyttade")), "sprangflyttade": flytt(v.get("sprangflyttade")),
-            "explode": min(1.0, max(0.0, float(explode))) if isinstance(explode, (int, float)) and math.isfinite(explode) else 0.0,
-            "snitt": _plan(v.get("snitt")),
-        })
+    for v in rad[:MAX_VYER] if isinstance(rad, list) else []:
+        s = _en_vy(v, ids, len(ut))
+        if s:
+            ut.append(s)
     return ut
 
 
-def _animationer(cad, vyer):
-    """Animationer mellan sparade vyer (cad/animationer.json). Steg vars vy inte finns i paketet hoppas över; med färre än
-    två kvar följer animationen inte med. kameraFast: en av vyerna är en fotovy, då rör appen inte kameran."""
+def _en_vy(v, ids, n=0):
+    """En sparad vy med bara det som får följa med, eller None om den saknar användbar kamera."""
+    if not isinstance(v, dict):
+        return None
+    kamera, mal = _tal(v.get("kamera"), 16), _tal(v.get("mal"), 3)
+    if kamera is None or mal is None:
+        return None
+    med_id = lambda k: isinstance(k, str) and k.split("#")[0].split("\x1f")[0] in ids
+    flytt = lambda d: {k: t for k, t in ((k, _tal(x, 3)) for k, x in d.items() if med_id(k)) if t} if isinstance(d, dict) else {}
+    explode, dolda = v.get("explode"), v.get("dolda")
+    return {
+        "id": str(v.get("id") or n), "namn": str(v.get("namn") or f"Vy {n + 1}")[:80],
+        "kamera": kamera, "mal": mal,
+        "dolda": [k for k in dolda if med_id(k)] if isinstance(dolda, list) else [],
+        "flyttade": flytt(v.get("flyttade")), "sprangflyttade": flytt(v.get("sprangflyttade")),
+        "explode": min(1.0, max(0.0, float(explode))) if isinstance(explode, (int, float)) and math.isfinite(explode) else 0.0,
+        "snitt": _plan(v.get("snitt")),
+    }
+
+
+def _animationer(cad, vyer, del_ids):
+    """Animationer mellan sparade vyer (cad/animationer.json). Finns vyn inte i paketet följer stegets egen kopia
+    med, städad som en vy (bara delar som delas). Steg utan båda hoppas över; med färre än två kvar följer den inte med. kameraFast: en av vyerna är en fotovy, då rör appen inte kameran."""
     try:
         rad = lagring.las_json(cad / "animationer.json", [])
-        foto = {str(v.get("id")) for v in lagring.las_json(cad / "vyer.json", []) if isinstance(v, dict) and v.get("foto")}
+        sparade = {str(v.get("id")): v for v in lagring.las_json(cad / "vyer.json", []) if isinstance(v, dict)}
     except (lagring.Trasig, TypeError):
         return []
     ids = {v["id"] for v in vyer}
@@ -392,13 +396,24 @@ def _animationer(cad, vyer):
     for a in rad if isinstance(rad, list) else []:
         if not isinstance(a, dict) or not isinstance(a.get("id"), str) or not isinstance(a.get("steg"), list):
             continue
-        steg = [{"vy": s["vy"], "sek": tal(s.get("sek"), 2.0, 0.1, 60.0)} for s in a["steg"]
-                if isinstance(s, dict) and isinstance(s.get("vy"), str) and s["vy"] in ids]
+        steg, foto = [], False
+        for s in a["steg"]:
+            if not isinstance(s, dict) or not isinstance(s.get("vy"), str):
+                continue
+            kalla = sparade.get(s["vy"]) or s.get("kopia")      # vyn gäller före kopian, som i appen
+            st = {"vy": s["vy"], "sek": tal(s.get("sek"), 2.0, 0.1, 60.0)}
+            if s["vy"] not in ids:
+                k = _en_vy(kalla, del_ids)
+                if not k:
+                    continue
+                st["kopia"] = {**k, "id": s["vy"]}
+            foto = foto or bool(isinstance(kalla, dict) and kalla.get("foto"))
+            steg.append(st)
         if len(steg) < 2 or len(ut) >= MAX_VYER:
             continue
         ut.append({"id": a["id"], "namn": str(a.get("namn") or f"Animation {len(ut) + 1}")[:80], "steg": steg,
                    "paus": tal(a.get("paus"), 0.5, 0.0, 30.0), "lage": "runt" if a.get("lage") == "runt" else "fram-tillbaka",
-                   "kameraFast": any(s["vy"] in foto for s in steg)})
+                   "kameraFast": foto})
     return ut
 
 

@@ -621,19 +621,17 @@ final class Runner: ObservableObject {
         if v.foto == nil && snapped != nil { request("lämna-foto") }
         vyBegaran = v
     }
-    /// Animationer som använder vyn behåller sina andra steg; med färre än två kvar går de inte att spela.
+    /// Animationer som använder vyn får en egen kopia av den först, så de spelar som förut.
     func deleteVy(_ id: String) {
         laddaVyer()
+        guard let v = vyer.first(where: { $0.id == id }) else { return }
         let hor = animationer(med: id)
-        if let n = vyer.first(where: { $0.id == id })?.namn, !hor.isEmpty {
-            let kvar = vyer.filter { $0.id != id }
-            let stopp = hor.filter { $0.finns(i: kvar).count < 2 }
-            toast = "\(n) borttagen. " + (stopp.isEmpty ? "Den hoppas nu över i " + hor.map(\.namn).joined(separator: ", ")
-                : "Går inte längre att spela: " + stopp.map(\.namn).joined(separator: ", "))
+        if !hor.isEmpty {
+            guard kopieraVyTillAnimationer(v) else { toast = "\(v.namn) raderades inte: animationen som använder den gick inte att spara"; return }
+            toast = "\(v.namn) raderad. \(hor.map(\.namn).joined(separator: ", ")) spelar som förut"
         }
-        if let s = spelarAnimation, hor.contains(where: { $0.id == s }) { stoppaAnimation() }
         vyer.removeAll { $0.id == id }
-        if let dir = vyBilder { try? FileManager.default.removeItem(at: dir.appendingPathComponent(id + ".png")) }
+        if hor.isEmpty, let dir = vyBilder { try? FileManager.default.removeItem(at: dir.appendingPathComponent(id + ".png")) }
         writeVyer()
     }
     func renameVy(_ id: String, _ namn: String) {

@@ -155,7 +155,9 @@ function ritaVykub() {
 function byggVyrad() {
   const rad = $("sparadeVyer");
   rad.replaceChildren();
-  rad.hidden = !S.vyer.length && !S.snittLista.length;
+  rad.hidden = !S.vyer.length && !S.snittLista.length && !S.animationer.length;
+  const animationer = () => { for (const a of S.animationer) rad.append(animKnapp(a)); };
+  if (!S.vyer.length) animationer();
   for (const v of [...S.vyer, ...S.snittLista]) {
     const b = document.createElement("button");
     b.className = v.arSnitt ? "vyknapp snittknapp" : "vyknapp";
@@ -167,7 +169,7 @@ function byggVyrad() {
     b.addEventListener("click", () => (v.arSnitt ? visaSnitt(v) : visaVy(v)));
     v.el = b;
     rad.append(b);
-    if (v === S.vyer[S.vyer.length - 1]) for (const a of S.animationer) rad.append(animKnapp(a));
+    if (v === S.vyer[S.vyer.length - 1]) animationer();
   }
 }
 
@@ -240,7 +242,9 @@ function vyTillLage(v, nu) {
 
 /** Miniatyrerna ritas här av visaren själv (appens skärmbilder följer inte med – de kan visa sådant som inte delas). */
 function ritaMiniatyrer() {
-  if (!S.vyer.length && !S.snittLista.length) return;
+  // första vyn i en animation kan vara raderad ur raden och bara finnas i animationen
+  const lista = [...new Set([...S.vyer, ...S.snittLista, ...S.animationer.map((a) => a.steg[0].vy)])];
+  if (!lista.length) return;
   const duk = $("duk");
   const fore = vyLage(), val = S.val, hover = S.hover;
   S.val = null; S.hover = null;
@@ -248,7 +252,7 @@ function ritaMiniatyrer() {
   ut.width = ut.height = sida;
   const g = ut.getContext("2d");
   try {
-    for (const v of [...S.vyer, ...S.snittLista]) {
+    for (const v of lista) {
       satVyLage(vyTillLage(v, fore));
       ritaNu();
       const s = Math.min(duk.width, duk.height);

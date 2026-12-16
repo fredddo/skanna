@@ -212,6 +212,15 @@ class Paket(unittest.TestCase):
         self.assertEqual(an[1], {"id": "3", "namn": "Animation 2", "steg": [{"vy": "a", "sek": 2.0}, {"vy": "f", "sek": 60.0}],
                                  "paus": 0.0, "lage": "fram-tillbaka", "kameraFast": True})
         self.assertEqual(len(an), 2)
+        # raderade vyer: stegets kopia följer med, städad som en vy; finns vyn gäller den före kopian
+        kop = {**vy("x"), "flyttade": {"lada": [0, 0, 5], "overdel": [1, 1, 1]}, "dolda": ["overdel", "lock"], "opacitet": {"lada": 1}, "tid": "nu"}
+        lagring.skriv_json(self.p / "cad" / "animationer.json", [{"id": "5", "namn": "Kopia", "steg": [
+            {"vy": "a", "sek": 1, "kopia": kop}, {"vy": "borta", "sek": 1, "kopia": kop}, {"vy": "trasig", "kopia": {"kamera": [1]}}]}])
+        steg = dela.packa(self.p)["animationer"][0]["steg"]
+        self.assertEqual(steg[0], {"vy": "a", "sek": 1.0})
+        self.assertEqual(steg[1]["kopia"], {"id": "borta", "namn": "x", "kamera": kam, "mal": [0, 0, 0], "dolda": ["lock"],
+                                            "flyttade": {"lada": [0, 0, 5]}, "sprangflyttade": {}, "explode": 0.0, "snitt": None})
+        self.assertEqual(len(steg), 2)
         (self.p / "cad" / "animationer.json").write_text("{trasig")
         self.assertEqual(dela.packa(self.p)["animationer"], [])
 

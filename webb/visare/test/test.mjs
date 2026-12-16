@@ -539,6 +539,11 @@ test("animation: flyttar mellan sparade vyer (samma fall som appens svit)", () =
   // borttagen vy hoppas över; med färre än två kvar finns animationen inte
   lika(las({ steg: [{ vy: "a", sek: 2 }, { vy: "borta", sek: 2 }, { vy: "b", sek: 2 }] })[0].steg.map((s) => s.vy.id), ["a", "b"]);
   lika(las({ steg: [{ vy: "a", sek: 2 }, { vy: "borta", sek: 2 }] }).length, 0);
+  // raderade vyer: stegets kopia spelar likadant; finns vyn gäller den före kopian
+  const kopia = (id, f) => ({ vy: id, sek: 2, kopia: vy("annat", f) });
+  const ko = las({ steg: [kopia("borta1", { lock: [0, 0, 30] }), kopia("borta2", { insats: [10, 0, 0] })] })[0];
+  for (const t of [0, 1.5, 2, 3.5, 5]) for (const d of ["lock", "insats"]) nara(vid(t, d, ko), vid(t, d));
+  nara(vid(0, "lock", las({ steg: [kopia("a", { lock: [9, 9, 9] }), { vy: "b", sek: 2 }] })[0]), [0, 0, 30]);
   // äldre paket, skräp och orimliga tider
   lika(lasAnimationer({ vyer: [] }, vyer), []); lika(lasAnimationer({ animationer: "x" }, vyer), []);
   lika(lasAnimationer({ animationer: [null, 3, {}] }, vyer), []);

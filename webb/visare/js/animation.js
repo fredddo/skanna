@@ -1,18 +1,19 @@
 // Animationer mellan sparade vyer (paketets "animationer"). Samma räkning som app/Animation.swift (samma testfall i båda):
 // delarnas flyttar interpoleras mellan vyerna, aldrig via sprängvyn, så rörelsen beror inte på vad som är dolt eller utfällt.
 // Ren logik utan DOM.
+import { lasVyer } from "./vykub.js";
 
 const tal = (x, std, lo, hi) => (typeof x === "number" && isFinite(x) ? Math.min(hi, Math.max(lo, x)) : std);
 
-/** Paketets animationer, med vyerna uppslagna: [{id, namn, steg: [{vy, sek}], paus, runt, kameraFast}]. Steg vars vy saknas
- *  hoppas över; färre än två kvar = animationen visas inte. Äldre paket har inga animationer. */
+/** Paketets animationer, med vyerna uppslagna: [{id, namn, steg: [{vy, sek}], paus, runt, kameraFast}]. Är vyn
+ *  raderad används stegets egen kopia (vyn gäller före kopian, som i appen). Steg utan båda hoppas över; färre än två kvar = animationen visas inte. Äldre paket har inga animationer. */
 export function lasAnimationer(paket, vyer) {
   const ut = [];
   for (const a of Array.isArray(paket?.animationer) ? paket.animationer : []) {
     if (!a || typeof a !== "object" || !Array.isArray(a.steg)) continue;
     const steg = [];
     for (const s of a.steg) {
-      const vy = s && vyer.find((v) => v.id === s.vy);
+      const vy = s && (vyer.find((v) => v.id === s.vy) || (s.kopia && lasVyer({ vyer: [{ ...s.kopia, id: s.vy }] })[0]));
       if (vy) steg.push({ vy, sek: tal(s.sek, 2, 0.1, 60) });
     }
     if (steg.length < 2) continue;

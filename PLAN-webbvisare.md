@@ -63,7 +63,7 @@ Klartext = gzip av JSON (UTF-8):
 
 - En del har antingen `ytor`/`kanter`/`kroppar` (CAD) eller `nat` (triangelnät utan ytor; kan inte ytväljas).
 - Ordningen i `delar` är objektpanelens ordning.
-- Valfritt: `vyer` (sparade vyer), `snitt` och `animationer` (rörelser mellan vyerna: `id`, `namn`, `steg` [{`vy`, `sek`}],
+- Valfritt: `vyer` (sparade vyer), `snitt` och `animationer` (rörelser mellan vyerna: `id`, `namn`, `steg` [{`vy`, `sek`, ev. `kopia` av en raderad vy}],
   `paus`, `lage`, `kameraFast`; formatet beskrivs i AGENT.md). Saknas de visar visaren dem inte, så äldre paket fungerar.
 
 Fil `d/<id>.skd`:
