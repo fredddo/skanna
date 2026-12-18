@@ -738,7 +738,8 @@ final class Runner: ObservableObject {
         // bara nålar från trådar som fortfarande är aktiva – avslutade trådars platser försvinner ur 3D-vyn
         let active = Set(chatThreads(closedLocal: loadClosedThreads()).threads.filter { $0.status != .klar }
             .flatMap { $0.entries.compactMap { $0.svar?.tid } })
-        for (i, a) in answers.filter({ $0.plats != nil && active.contains($0.tid) }).enumerated() {
+        let dolda = rensadeNalar()
+        for (i, a) in answers.filter({ $0.plats != nil && active.contains($0.tid) && !dolda.contains($0.tid) }).enumerated() {
             out.append(.init(typ: "pin", fran: nil, till: nil, pos: a.plats, min: nil, max: nil, text: "\(i + 1)"))
             for f in a.fler ?? [] { out.append(.init(typ: "pin", fran: nil, till: nil, pos: f.plats, min: nil, max: nil, text: "\(i + 1)")) }
         }
@@ -746,6 +747,27 @@ final class Runner: ObservableObject {
             out.append(.init(typ: "pin_ny", fran: nil, till: nil, pos: p.pos, min: nil, max: nil, text: pekpunkter.count == 1 ? "här" : Runner.pekBokstav(i)))
         }
         return out
+    }
+
+    /// Nålar som Esc i Peka har rensat bort ur 3D-vyn (cad/rensade-nalar.json, meddelandenas tid). Meddelandena och
+    /// trådarna finns kvar i chatten; bara punkterna i modellen försvinner.
+    private var rensadeNalarURL: URL? { cadFolder?.appendingPathComponent("rensade-nalar.json") }
+    func rensadeNalar() -> Set<String> {
+        Set(rensadeNalarURL.flatMap { try? Data(contentsOf: $0) }.flatMap { try? JSONDecoder().decode([String].self, from: $0) } ?? [])
+    }
+    /// Esc i Peka: alla punkter bort – de nya (inte skickade) och nålarna från tidigare meddelanden. false = inget att rensa.
+    @discardableResult
+    func rensaPekpunkter() -> Bool {
+        let gamla: Set<String> = pins.contains { $0.typ == "pin" } ? Set(answers.filter { $0.plats != nil }.map(\.tid)) : []
+        guard !pekpunkter.isEmpty || !gamla.isEmpty else { return false }
+        if !gamla.isEmpty, let u = rensadeNalarURL {
+            let alla = rensadeNalar().union(gamla).sorted()
+            if let d = try? JSONEncoder().encode(alla) { try? d.write(to: u, options: .atomic) }
+            objectWillChange.send()
+        }
+        pekpunkter = []; traff = nil; info = nil
+        toast = gamla.isEmpty ? "Punkterna rensade" : "Punkterna rensade – meddelandena finns kvar i chatten"
+        return true
     }
 
     var focusMarks: [CadInfo.Markering] {

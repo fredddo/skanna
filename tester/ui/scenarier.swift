@@ -682,7 +682,22 @@ enum Scenarier {
                 tangent(true, tecken: "\u{1b}", kod: 53)
             }, .vanta(0.2), .gor {
                 kolla(run.pekpunkter.isEmpty, "Esc ska rensa punkterna, \(run.pekpunkter.count) kvar")
-                run.tool = .valj
+                // gamla nålar från skickade meddelanden (aktiv tråd) ska också bort, men meddelandena finnas kvar
+                let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime]
+                let svar: [[String: Any]] = [["fraga_id": "chatt", "fraga": "Chatt", "svar": "Här är det fel", "tid": f.string(from: Date().addingTimeInterval(-60)),
+                                              "plats": [5, 5, 5], "fler": [["plats": [6, 6, 6]]]]]
+                try? JSONSerialization.data(withJSONObject: ["svar": svar]).write(to: projekt.appendingPathComponent("cad/svar.json"))
+                run.reloadCad()
+            }, .tills("den gamla nålen syns i Peka", 3) { run.pins.filter { $0.typ == "pin" }.count == 2 }, .gor {
+                tangent(true, tecken: "\u{1b}", kod: 53)
+            }, .vanta(0.2), .gor {
+                kolla(run.pins.isEmpty, "Esc ska ta bort de gamla nålarna, kvar: \(run.pins.count)")
+                kolla(run.answers.contains { $0.svar == "Här är det fel" }, "meddelandet ska finnas kvar i chatten")
+                run.pekaKlick(Runner.PickPoint(pos: [1, 2, 3], target: "lada"))
+                kolla(run.pins.count == 1, "en ny punkt ska synas som vanligt")
+                run.reloadCad()
+                kolla(run.pins.count == 1, "de rensade nålarna ska inte komma tillbaka")
+                run.pekpunkter = []; run.tool = .valj
             },
         ]),
 

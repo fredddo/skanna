@@ -264,12 +264,10 @@ struct Workspace: View {
                 return e
             }
             if e.type == .keyUp { return e }
-            // Esc i Peka: rensa punkterna (felklick) – också när chattrutan har fokus efter klicket; texten du skrivit
-            // ligger kvar
-            if run.screen == .projekt, e.keyCode == 53, run.tool == .peka, !run.pekpunkter.isEmpty,
-               (e.window ?? NSApp.keyWindow)?.attachedSheet == nil {
-                run.pekpunkter = []; run.traff = nil; run.info = nil
-                run.toast = "Punkterna rensade"
+            // Esc i Peka: rensa alla punkter, nya och gamla nålar – också när chattrutan har fokus efter klicket; texten du
+            // skrivit ligger kvar
+            if run.screen == .projekt, e.keyCode == 53, run.tool == .peka,
+               (e.window ?? NSApp.keyWindow)?.attachedSheet == nil, run.rensaPekpunkter() {
                 return nil
             }
             // ⇥: släck/tänd alla paneler; Esc tänder dem igen
@@ -302,7 +300,7 @@ struct Workspace: View {
                     if run.spelarAnimation != nil { run.stoppaAnimation(); return nil }
                     if run.spelar { run.spelar = false; return nil }
                     if run.tool == .rita, run.ritning != nil { run.kastaRitning(); return nil }
-                    if run.tool == .peka, !run.pekpunkter.isEmpty { run.pekpunkter = []; run.traff = nil; run.info = nil; return nil }
+                    if run.tool == .peka, run.rensaPekpunkter() { return nil }
                     if run.snapped != nil { return e }
                     if run.matning != nil || run.traff != nil || run.selectedPart != nil {
                         run.matning = nil; run.traff = nil; run.info = nil; run.selectedPart = nil; return nil

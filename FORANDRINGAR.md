@@ -6,6 +6,9 @@ och mallar ligger i `~/git/worldforge/local/skanna-v2/`. Den vanliga appen, `loc
 tillfällig mapp.
 
 ## Kort
+- **Esc i Peka tar bort alla punkter i modellen:** både de du just satt och de gamla nålarna från meddelanden du skickat.
+  Meddelandena och trådarna finns kvar i chatten; bara punkterna i 3D-vyn försvinner (sparas i
+  `cad/rensade-nalar.json`). Nya meddelanden med plats får sina nålar som vanligt.
 - **Animationer mellan sparade vyer:** knappen med filmrutorna i vyraden (syns när det finns minst två sparade vyer) öppnar
   en ruta där du klickar på vyerna i den ordning de ska spelas och ställer in tid per steg, paus i ändlägena och fram och
   tillbaka eller runt. Animationen får en miniatyr med ▶ i vyraden: klick spelar och stoppar (även A och Esc), högerklick
