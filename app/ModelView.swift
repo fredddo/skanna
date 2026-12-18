@@ -611,6 +611,8 @@ struct ModelView: NSViewRepresentable {
         let rit = RitTillstand()             // Rita.swift
         var cursorKey = ""
         var matEtikett: MatEtikett?          // mätetiketten placeras per bildruta (3DVerktyg.swift)
+        var marksScaled: [(SCNNode, Float)] = []   // frågornas markeringar i konstant skärmstorlek
+        var marksEtiketter: [MatEtikett] = []
 
         func sectionLabel() -> String {
             String(format: "Snitt: %@ = %@", ["X", "Y", "Z"][sectionAxis],
@@ -1062,74 +1064,34 @@ struct ModelView: NSViewRepresentable {
         guard c.marksKey != marks else { return }
         c.marksKey = marks
         c.marksNode.childNodes.forEach { $0.removeFromParentNode() }
-        let red = NSColor(calibratedRed: 0.9, green: 0.1, blue: 0.15, alpha: 1)
-        func mat(_ color: NSColor, _ alpha: CGFloat = 1) -> SCNMaterial {
-            let m = SCNMaterial()
-            m.diffuse.contents = color.withAlphaComponent(alpha)
-            m.lightingModel = .constant
-            m.readsFromDepthBuffer = false     // syns genom modellen
-            m.isDoubleSided = true
-            return m
-        }
-        func vec(_ a: [Double]?) -> SCNVector3? { guard let a, a.count == 3 else { return nil }; return SCNVector3(a[0], a[1], a[2]) }
-        func sphere(_ p: SCNVector3, _ r: CGFloat) {
-            let g = SCNSphere(radius: r); g.materials = [mat(red)]
-            let n = SCNNode(geometry: g); n.position = p; n.renderingOrder = 100; c.marksNode.addChildNode(n)
-        }
-        var placed: [SCNVector3] = []
-        func label(_ text: String?, at p: SCNVector3) {
-            guard let text, !text.isEmpty else { return }
-            let near = placed.filter { q in let d = SCNVector3(q.x - p.x, q.y - p.y, q.z - p.z); return sqrt(d.x * d.x + d.y * d.y + d.z * d.z) < 14 }.count
-            placed.append(p)
-            let t = SCNText(string: text, extrusionDepth: 0)
-            t.font = NSFont.systemFont(ofSize: 10, weight: .semibold)
-            t.flatness = 0.2
-            t.materials = [mat(red)]
-            let (lo, hi) = t.boundingBox
-            let tn = SCNNode(geometry: t)
-            tn.pivot = SCNMatrix4MakeTranslation((hi.x + lo.x) / 2, lo.y - 3 - CGFloat(near) * 14, 0)   // krockar → nästa rad
-            tn.scale = SCNVector3(0.45, 0.45, 0.45)
-            tn.renderingOrder = 101
-            let holder = SCNNode(); holder.position = p
-            holder.constraints = [SCNBillboardConstraint()]
-            holder.addChildNode(tn)
-            c.marksNode.addChildNode(holder)
-        }
+        // Samma ritning som Mät-verktyget: tunna linjer med pilar, små prickar och etiketter i lagom storlek på skärmen
+        typealias C = Coordinator
+        var sk: [(SCNNode, Float)] = [], et: [MatEtikett] = []
+        func vec(_ a: [Double]?) -> V3? { guard let a, a.count == 3 else { return nil }; return V3(Float(a[0]), Float(a[1]), Float(a[2])) }
         for m in marks {
             switch m.typ {
             case "matt":
                 guard let a = vec(m.fran), let b = vec(m.till) else { continue }
-                let d = SCNVector3(b.x - a.x, b.y - a.y, b.z - a.z)
-                let len = sqrt(d.x * d.x + d.y * d.y + d.z * d.z)
-                let cyl = SCNCylinder(radius: 0.35, height: len); cyl.materials = [mat(red)]
-                let n = SCNNode(geometry: cyl)
-                n.position = SCNVector3((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2)
-                n.look(at: b, up: SCNVector3(0, 0, 1), localFront: SCNVector3(0, 1, 0))
-                n.renderingOrder = 100
-                c.marksNode.addChildNode(n)
-                sphere(a, 0.9); sphere(b, 0.9)
-                label(m.text, at: n.position)
-            case "pin", "pin_ny":
+                if let e = C.mattGrafik(a, b, text: m.text, i: c.marksNode, &sk) { et.append(e) }
+            case "pin", "pin_ny", "punkt":
                 guard let p = vec(m.pos) else { continue }
-                let color = m.typ == "pin" ? NSColor.systemOrange : red
-                let g = SCNSphere(radius: m.typ == "pin" ? 1.1 : 1.4); g.materials = [mat(color)]
-                let n = SCNNode(geometry: g); n.position = p; n.renderingOrder = 100; c.marksNode.addChildNode(n)
-                label(m.text, at: p)
-            case "punkt":
-                guard let p = vec(m.pos) else { continue }
-                sphere(p, 1.6); label(m.text, at: p)
+                let farg = m.typ == "pin" ? NSColor.systemOrange : C.mattRod
+                C.mattPrick(p, px: m.typ == "pin" ? 4 : 5, farg: farg, i: c.marksNode, &sk)
+                if let e = C.mattGrafik(p, nil, text: m.text, farg: farg, prick: false, i: c.marksNode, &sk) { et.append(e) }
             case "omrade":
                 guard let lo = vec(m.min), let hi = vec(m.max) else { continue }
-                let box = SCNBox(width: abs(hi.x - lo.x), height: abs(hi.y - lo.y), length: abs(hi.z - lo.z), chamferRadius: 0)
-                box.materials = [mat(red, 0.18)]
+                let box = SCNBox(width: CGFloat(abs(hi.x - lo.x)), height: CGFloat(abs(hi.y - lo.y)), length: CGFloat(abs(hi.z - lo.z)), chamferRadius: 0)
+                box.materials = [C.mattMaterial(C.mattRod.withAlphaComponent(0.18))]
                 let n = SCNNode(geometry: box)
-                n.position = SCNVector3((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, (lo.z + hi.z) / 2)
+                n.simdPosition = (lo + hi) / 2
                 n.renderingOrder = 99
                 c.marksNode.addChildNode(n)
-                label(m.text, at: SCNVector3(n.position.x, n.position.y, min(lo.z, hi.z)))
+                if let e = C.mattGrafik(V3((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, min(lo.z, hi.z)), nil, text: m.text, prick: false, i: c.marksNode, &sk) { et.append(e) }
             default: continue
             }
         }
+        c.marksScaled = sk; c.marksEtiketter = et
+        c.updateOverlayScale()
     }
 
     private func applyStyle(_ v: SCNView, _ c: Coordinator) {

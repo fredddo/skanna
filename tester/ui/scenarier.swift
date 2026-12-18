@@ -364,6 +364,54 @@ enum Scenarier {
             .tills("och stängs", 3) { win.attachedSheet == nil },
         ]),
 
+        s("Claudes måttfrågor och Mät ritas som mått: tunn linje, pilar, lagom text", [
+            .gor {
+                guard let (_, c) = vy(), let l = c.leaves["lada"] else { kolla(false, "lådan saknas"); return }
+                let lo = l.lo, hi = l.hi
+                let g = projekt.appendingPathComponent("cad/geometri.json")
+                var d = json(g)
+                d["fragor"] = [["id": "matt-test", "text": "Hur högt?", "markering": [
+                    ["typ": "matt", "fran": [lo.x, lo.y, lo.z], "till": [lo.x, lo.y, hi.z], "text": "botten av vingspåren 14,1?"],
+                    ["typ": "matt", "fran": [hi.x, lo.y, lo.z], "till": [hi.x, lo.y, lo.z + (hi.z - lo.z) * 0.4], "text": "skålens botten 5,8?"],
+                    ["typ": "punkt", "pos": [hi.x, hi.y, hi.z], "text": "här"]]]]
+                try? JSONSerialization.data(withJSONObject: d).write(to: g)
+                run.reloadCad(); run.tool = .valj; run.focusQuestion = "matt-test"
+            }, .vanta(0.6), .gor {
+                guard let (scn, c) = vy() else { return }
+                var koner = 0, klot = 0, plattor: [SCNNode] = []
+                c.marksNode.enumerateHierarchy { n, _ in
+                    if n.geometry is SCNCone { koner += 1 }; if n.geometry is SCNSphere { klot += 1 }; if n.geometry is SCNPlane { plattor.append(n) }
+                }
+                kolla(koner == 4, "två mått ska ha fyra pilspetsar, har \(koner)")
+                kolla(klot == 1, "bara punkten ska vara en prick, prickar: \(klot)")
+                kolla(plattor.count == 3, "tre etiketter, har \(plattor.count)")
+                // storlek på skärmen: rutans höjd × skala / (avstånd · mm per px) – etiketterna vänds mot kameran först
+                // när en bild ritas, så den projicerade rutan säger inget här
+                let perPx = 2 * tan(Float(17 * Double.pi / 180)) / Float(scn.bounds.height)
+                var rutor: [CGRect] = []
+                for p in plattor {
+                    guard let h0 = p.parent else { continue }
+                    let (a, b) = p.boundingBox
+                    let u = simd_length(h0.simdWorldPosition - scn.pointOfView!.simdWorldPosition) * perPx
+                    let h = Float(b.y - a.y) * Float(h0.scale.y) / u, w = Float(b.x - a.x) * Float(h0.scale.x) / u
+                    kolla(h > 12 && h < 30, "etiketten ska vara lagom hög på skärmen (12–30 px), är \(h)")
+                    let q = scn.projectPoint(h0.worldPosition)
+                    rutor.append(CGRect(x: q.x - CGFloat(w) / 2, y: q.y - CGFloat(h) / 2, width: CGFloat(w), height: CGFloat(h)))
+                }
+                // etiketterna krockar inte
+                for i in rutor.indices { for j in rutor.indices where j > i { kolla(!rutor[i].insetBy(dx: 2, dy: 2).intersects(rutor[j].insetBy(dx: 2, dy: 2)), "etiketterna \(i) och \(j) ska inte överlappa") } }
+                // Mät ritar likadant
+                run.focusQuestion = nil; run.tool = .mat
+                run.matning = Matning(a: Traff(slag: .punkt, del: "lada", pos: [Double(c.leaves["lada"]!.lo.x), 0, 0]),
+                                      b: Traff(slag: .punkt, del: "lada", pos: [Double(c.leaves["lada"]!.hi.x), 0, 0]),
+                                      avstand: 10, dx: 10, dy: 0, dz: 0, vinkel: nil, text: "10,00 mm")
+                c.redrawMeasure(force: true)
+                var mk = 0, mp = 0
+                c.measureNode.enumerateHierarchy { n, _ in if n.geometry is SCNCone { mk += 1 }; if n.geometry is SCNSphere { mp += 1 } }
+                kolla(mk == 2 && mp == 0, "Mät ska ha pilar, inga runda prickar: \(mk) pilar, \(mp) prickar")
+            }, .vanta(0.3), .gor { run.matning = nil; run.tool = .valj },
+        ]),
+
         s("Raka vyer är ortografiska", [
             .gor { run.request("Topp") }, .vanta(0.6), .gor {
                 guard let (scn, c) = vy(), let pov = scn.pointOfView else { return }

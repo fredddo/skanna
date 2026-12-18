@@ -29,7 +29,7 @@ final class Leaf {
 }
 
 /// Mätetikettens nod och vad den ska hålla sig undan (världskoordinater) – storlek i skärmpunkter.
-struct MatEtikett { let node: SCNNode; let a: V3; let b: V3?; let w: Float; let h: Float }
+struct MatEtikett { let node: SCNNode; let a: V3; let b: V3?; let w: Float; let h: Float; var pilar: [SCNNode] = [] }
 
 struct EdgeRef { let leaf: Leaf; let edge: EdgeData; let px: Float; let local: V3 }
 struct SnapPick { let kind: String; let leaf: Leaf; let local: V3; let px: Float; let edge: Int?; let face: Int?; let normal: V3? }
@@ -440,7 +440,7 @@ extension ModelView.Coordinator {
 
     func clearMeasurement() { run?.matning = nil; redrawMeasure(force: true) }
 
-    /// Mätningen i 3D: linje, ändpunkter och etikett, ritat genom modellen i konstant skärmstorlek.
+    /// Mätningen i 3D: samma måttlinje som Claudes frågor (mattGrafik), ritad genom modellen i konstant skärmstorlek.
     func redrawMeasure(force: Bool = false) {
         guard let root = view?.scene?.rootNode else { return }
         if overlay.parent !== root { root.addChildNode(overlay); matKey = "" }
@@ -452,42 +452,73 @@ extension ModelView.Coordinator {
         scaled = []
         matEtikett = nil
         guard let m = run?.matning else { return }
-        let red = NSColor(calibratedRed: 0.9, green: 0.1, blue: 0.15, alpha: 1)
-        func mat(_ c: NSColor) -> SCNMaterial { let x = SCNMaterial(); x.diffuse.contents = c; x.lightingModel = .constant; x.readsFromDepthBuffer = false; x.isDoubleSided = true; return x }
-        func dot(_ p: V3) {
-            let g = SCNSphere(radius: 1); g.materials = [mat(red)]
-            let n = SCNNode(geometry: g); n.simdPosition = p; n.renderingOrder = 100
-            measureNode.addChildNode(n); scaled.append((n, 4))
-        }
+        var sk: [(SCNNode, Float)] = []
         let a = f3(m.a.pos) + offset(of: m.a)
-        dot(a)
-        var labelPos = a
-        var labelEnd: V3?
+        var end: V3?
         if let tb = m.b {
             let b = f3(tb.pos) + offset(of: tb)
-            var end = b
+            end = b
             if let n = m.a.normal, m.avstand != nil, Matt3D.isPerpendicular(m) {
+                // vinkelrätt mot ytan: måttet går från A längs normalen; den klickade punkten B markeras för sig
                 let nn = simd_normalize(f3(n))
                 end = a + nn * Float(simd_dot(d3(f3(tb.pos) - f3(m.a.pos)), simd_normalize(n)))
-                dot(b)
+                Self.mattPrick(b, i: measureNode, &sk)
             }
-            dot(end)
-            let d = end - a, len = simd_length(d)
-            if len > 1e-4 {
-                let cyl = SCNCylinder(radius: 1, height: CGFloat(len)); cyl.materials = [mat(red)]
-                let n = SCNNode(geometry: cyl)
-                n.simdPosition = (a + end) / 2
-                n.look(at: sv(end), up: SCNVector3(0, 0, 1), localFront: SCNVector3(0, 1, 0))
-                n.renderingOrder = 99
-                measureNode.addChildNode(n); scaled.append((n, -1.2))
-            }
-            labelPos = (a + end) / 2
-            labelEnd = end
         }
-        let text = m.b == nil ? "Klicka på andra punkten" : m.text
+        matEtikett = Self.mattGrafik(a, end, text: m.b == nil ? "Klicka på andra punkten" : m.text, i: measureNode, &sk)
+        setMarkMask(measureNode)
+        overlay.addChildNode(measureNode)
+        scaled = sk
+        updateOverlayScale()
+    }
+
+    static let mattRod = NSColor(calibratedRed: 0.9, green: 0.1, blue: 0.15, alpha: 1)
+    static func mattMaterial(_ c: NSColor) -> SCNMaterial {
+        let x = SCNMaterial(); x.diffuse.contents = c; x.lightingModel = .constant; x.readsFromDepthBuffer = false; x.isDoubleSided = true; return x
+    }
+    /// En liten prick (4 px) – en punkt utan mått.
+    static func mattPrick(_ p: V3, px: Float = 4, farg: NSColor = mattRod, i n: SCNNode, _ sk: inout [(SCNNode, Float)]) {
+        let g = SCNSphere(radius: 1); g.materials = [mattMaterial(farg)]
+        let d = SCNNode(geometry: g); d.simdPosition = p; d.renderingOrder = 100
+        n.addChildNode(d); sk.append((d, px))
+    }
+    /// Ett mått som på en ritning: tunn linje med pilspetsar i båda ändar och etiketten i en ljus ruta. Allt har konstant
+    /// storlek på skärmen och syns genom modellen. Utan b (eller med b i a) blir det en prick med etikett. Används av
+    /// Mät-verktyget och av Claudes frågor (markering "matt"). Etiketten placeras per bildruta (placeraEtiketter).
+    @discardableResult
+    static func mattGrafik(_ a: V3, _ b: V3?, text: String?, farg: NSColor = mattRod, prick: Bool = true, i n: SCNNode,
+                           _ sk: inout [(SCNNode, Float)]) -> MatEtikett? {
+        var slut: V3?
+        var pilar: [SCNNode] = []
+        if let b, simd_length(b - a) > 1e-4 {
+            slut = b
+            let d = b - a, len = simd_length(d), u = d / len
+            let cyl = SCNCylinder(radius: 1, height: CGFloat(len)); cyl.materials = [mattMaterial(farg)]
+            let linje = SCNNode(geometry: cyl)
+            linje.simdPosition = (a + b) / 2
+            linje.look(at: sv(b), up: SCNVector3(0, 0, 1), localFront: SCNVector3(0, 1, 0))
+            linje.renderingOrder = 99
+            n.addChildNode(linje); sk.append((linje, -0.6))          // 1,2 px bred
+            for (spets, ut) in [(a, -u), (b, u)] {
+                // pilspetsen: 11 px lång, 7 px bred, spetsen i ändpunkten och pekande utåt
+                let kon = SCNCone(topRadius: 0, bottomRadius: 3.5, height: 11); kon.radialSegmentCount = 16; kon.materials = [mattMaterial(farg)]
+                let k = SCNNode(geometry: kon); k.pivot = SCNMatrix4MakeTranslation(0, 5.5, 0); k.renderingOrder = 100
+                let h = SCNNode(); h.simdPosition = spets
+                h.look(at: sv(spets + ut), up: abs(ut.z) > 0.99 ? SCNVector3(1, 0, 0) : SCNVector3(0, 0, 1), localFront: SCNVector3(0, 1, 0))
+                h.addChildNode(k); n.addChildNode(h); sk.append((h, 1)); pilar.append(k)
+            }
+        } else if prick {
+            mattPrick(a, farg: farg, i: n, &sk)
+        }
+        guard let text, !text.isEmpty else {
+            // utan text: pilarna ska ändå vändas när måttet är kort – en osynlig etikett bär dem
+            guard !pilar.isEmpty else { return nil }
+            let tom = SCNNode(); tom.simdPosition = (a + (slut ?? a)) / 2; n.addChildNode(tom)
+            return MatEtikett(node: tom, a: a, b: slut, w: 0, h: 0, pilar: pilar)
+        }
         // etiketten som en bild (text + platta i ett), så att plattan alltid passar texten exakt
         let font = NSFont.systemFont(ofSize: 26, weight: .semibold)
-        let attr: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: red]
+        let attr: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: farg]
         let ts = (text as NSString).size(withAttributes: attr)
         let padX: CGFloat = 14, padY: CGFloat = 8
         let W = ceil(ts.width + 2 * padX), H = ceil(ts.height + 2 * padY)
@@ -497,54 +528,58 @@ extension ModelView.Coordinator {
         NSBezierPath(roundedRect: NSRect(x: 0, y: 0, width: W, height: H), xRadius: H * 0.3, yRadius: H * 0.3).fill()
         (text as NSString).draw(at: NSPoint(x: padX, y: padY), withAttributes: attr)
         img.unlockFocus()
-        let k: CGFloat = 10 / 26                     // 26 pt i bilden ≈ 10 enheter (som texten var förut)
+        let k: CGFloat = 10 / 26                     // 26 pt i bilden ≈ 10 enheter ≈ 11 px på skärmen
         let bg = SCNPlane(width: W * k, height: H * k)
-        let bm = mat(.white); bm.diffuse.contents = img; bm.transparencyMode = .aOne; bg.materials = [bm]
+        let bm = mattMaterial(.white); bm.diffuse.contents = img; bm.transparencyMode = .aOne; bg.materials = [bm]
         let bn = SCNNode(geometry: bg); bn.renderingOrder = 102
-        let holder = SCNNode(); holder.simdPosition = labelPos   // läget sätts per bildruta (placeMeasureLabel)
-        let inner = SCNNode(); inner.addChildNode(bn)
-        holder.addChildNode(inner)
+        let holder = SCNNode(); holder.simdPosition = slut.map { (a + $0) / 2 } ?? a
+        holder.addChildNode(bn)
         holder.constraints = [SCNBillboardConstraint()]
-        measureNode.addChildNode(holder); scaled.append((holder, 1.1))
-        matEtikett = MatEtikett(node: holder, a: a, b: labelEnd, w: Float(W * k * 1.1), h: Float(H * k * 1.1))
-        setMarkMask(measureNode)
-        overlay.addChildNode(measureNode)
-        updateOverlayScale()
+        n.addChildNode(holder); sk.append((holder, 1.1))
+        return MatEtikett(node: holder, a: a, b: slut, w: Float(W * k * 1.1), h: Float(H * k * 1.1), pilar: pilar)
     }
 
-    /// Mätetiketten på skärmen: på linjen när linjen är lång nog att synas på båda sidor om etiketten,
-    /// annars bredvid linjen, så långt ut att rutan inte täcker mätpunkterna.
-    func placeMeasureLabel() {
-        guard let e = matEtikett, let v = view else { return }
-        let pa = v.projectPoint(sv(e.a))
-        let a2 = SIMD2<Float>(Float(pa.x), Float(pa.y))
-        var center = a2, depth = Float(pa.z)
-        var dir = SIMD2<Float>(0, 1)                          // ut från linjen (skärmens y uppåt)
-        var along: Float = 0
-        if let b = e.b {
-            let pb = v.projectPoint(sv(b))
-            let b2 = SIMD2<Float>(Float(pb.x), Float(pb.y))
-            center = (a2 + b2) / 2; depth = Float((pa.z + pb.z) / 2)
-            let d = b2 - a2
-            along = simd_length(d)
-            if along > 1 {
-                let u = d / along
-                // halva rutans utsträckning längs linjen: får den plats mellan punkterna med marginal → på linjen
-                let halfAlong = abs(u.x) * e.w / 2 + abs(u.y) * e.h / 2
-                if along / 2 > halfAlong + 22 { e.node.simdPosition = simd_float3(v3(v.unprojectPoint(SCNVector3(CGFloat(center.x), CGFloat(center.y), CGFloat(depth))))); return }
-                dir = SIMD2(-u.y, u.x)
-                if dir.y < 0 || (abs(dir.y) < 1e-3 && dir.x < 0) { dir = -dir }   // helst uppåt/höger
+    /// Etiketterna på skärmen: på linjen när linjen är lång nog att synas på båda sidor om etiketten, annars bredvid
+    /// linjen så långt ut att rutan inte täcker punkterna. En etikett som skulle krocka med en tidigare flyttas längre ut.
+    func placeraEtiketter() {
+        guard let v = view else { return }
+        var upptagna: [CGRect] = []
+        for e in [matEtikett].compactMap({ $0 }) + marksEtiketter {
+            let pa = v.projectPoint(sv(e.a))
+            let a2 = SIMD2<Float>(Float(pa.x), Float(pa.y))
+            var center = a2, depth = Float(pa.z)
+            var dir = SIMD2<Float>(0, 1)                          // ut från linjen (skärmens y uppåt)
+            var paLinjen = false
+            if let b = e.b {
+                let pb = v.projectPoint(sv(b))
+                let b2 = SIMD2<Float>(Float(pb.x), Float(pb.y))
+                center = (a2 + b2) / 2; depth = Float((pa.z + pb.z) / 2)
+                let d = b2 - a2, along = simd_length(d)
+                // kort mått (som på en ritning): pilarna utanför strecken, pekande in mot dem
+                let utanfor = along < 30
+                for k in e.pilar where (k.eulerAngles.x != 0) != utanfor { k.eulerAngles.x = utanfor ? .pi : 0 }
+                if along > 1 {
+                    let u = d / along
+                    // halva rutans utsträckning längs linjen: får den plats mellan pilarna med marginal → på linjen
+                    let halfAlong = abs(u.x) * e.w / 2 + abs(u.y) * e.h / 2
+                    paLinjen = along / 2 > halfAlong + 22
+                    dir = SIMD2(-u.y, u.x)
+                    if dir.y < 0 || (abs(dir.y) < 1e-3 && dir.x < 0) { dir = -dir }   // helst uppåt/höger
+                }
             }
+            let halfOut = abs(dir.x) * e.w / 2 + abs(dir.y) * e.h / 2
+            var p = paLinjen ? center : center + dir * (halfOut + 10)
+            func ruta(_ p: SIMD2<Float>) -> CGRect { CGRect(x: CGFloat(p.x - e.w / 2), y: CGFloat(p.y - e.h / 2), width: CGFloat(e.w), height: CGFloat(e.h)) }
+            var n = 0
+            while n < 8, upptagna.contains(where: { $0.intersects(ruta(p)) }) { p += dir * (e.h + 4); n += 1 }
+            if e.w > 0 { upptagna.append(ruta(p)) }
+            e.node.simdPosition = v3(v.unprojectPoint(SCNVector3(CGFloat(p.x), CGFloat(p.y), CGFloat(depth))))
         }
-        let halfOut = abs(dir.x) * e.w / 2 + abs(dir.y) * e.h / 2
-        let p = center + dir * (halfOut + 16)
-        e.node.simdPosition = v3(v.unprojectPoint(SCNVector3(CGFloat(p.x), CGFloat(p.y), CGFloat(depth))))
     }
 
     /// Konstant skärmstorlek: en enhet i noden = `px` pixlar (negativt tal = bara tvärsnittet, för linjen).
     func updateOverlayScale() {
         guard let v = view, let pov = v.pointOfView else { return }
-        placeMeasureLabel()
         let cam = pov.simdWorldPosition
         let perPx = 2 * tan(Float(17 * Double.pi / 180)) / Float(max(v.bounds.height, 1))
         func s(_ n: SCNNode, _ px: Float) {
@@ -552,8 +587,10 @@ extension ModelView.Coordinator {
             if px < 0 { let k = -px * u; n.scale = SCNVector3(k, 1, k) } else { let k = px * u; n.scale = SCNVector3(k, k, k) }
         }
         for (n, px) in scaled { s(n, px) }
+        for (n, px) in marksScaled { s(n, px) }
         for (n, px) in handtagScaled { s(n, px) }
         placeraHandtagEtiketter()
+        placeraEtiketter()            // efter skalningen: rutornas storlek i px är fast, läget beror på kameran
         if snapMarker.parent != nil { s(snapMarker, 4.5) }
         if rit.markor.parent != nil { s(rit.markor, 15) }
     }
